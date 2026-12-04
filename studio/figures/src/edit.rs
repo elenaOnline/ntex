@@ -178,9 +178,7 @@ fn apply_inner(fig: &mut Figure, edit: &Edit) -> Result<Option<String>, String> 
             }
             let typed_label = clean(b.label.trim());
             b.label = clean(&unicode::to_latex(&b.label));
-            if b.label.is_empty() && blob.label.is_empty() {
-                b.label = parse::default_label(&b.name);
-            }
+            // An empty label stays empty: no label (`blob G ""`), as the parser reads it, not the name.
             if let Some(p) = &b.parent {
                 if !fig.items.iter().any(|it| matches!(it, Item::Blob(x) if x.name == *p)) {
                     return Err(format!("there is no blob `{p}` to put `{}` in", b.name));
@@ -568,11 +566,11 @@ fn set_blob(fig: &mut Figure, index: usize, o: &Blob, b: &Blob) -> Result<Option
         rename_refs(fig, &o.name, &b.name.clone());
     }
     let bkey = format!("blob:{}", b.name);
-    b.label = if b.label.trim().is_empty() { parse::default_label(&b.name) } else { typed_label(fig, &bkey, Some(&o.label), &b.label) };
+    b.label = if b.label.trim().is_empty() { String::new() } else { typed_label(fig, &bkey, Some(&o.label), &b.label) };
     for e in b.elements.iter_mut() {
         let key = format!("elem:{}", e.name);
         let before = old_elems.iter().find(|x| x.name == e.name).map(|x| x.label.clone());
-        e.label = if e.label.trim().is_empty() { parse::default_label(&e.name) } else { typed_label(fig, &key, before.as_deref(), &e.label) };
+        e.label = if e.label.trim().is_empty() { String::new() } else { typed_label(fig, &key, before.as_deref(), &e.label) };
     }
     // elements that went: their arrows go too
     let gone: HashSet<String> = old_elems.iter().filter(|x| !b.elements.iter().any(|e| e.name == x.name)).map(|x| x.name.clone()).collect();
