@@ -490,3 +490,34 @@ fn property_random_edits_keep_the_round_trip() {
     }
     assert!(applied > 2000, "only {applied} edits applied");
 }
+
+#[test]
+fn an_empty_blob_label_stays_empty() {
+    // A blob and a dot written without a label keep it through an edit of the blob (a panel change replaces the item).
+    let mut f = fig("blob G \"\" {g \"\", h}");
+    let i = f.items.iter().position(|it| matches!(it, Item::Blob(_))).unwrap();
+    let Item::Blob(mut b) = f.items[i].clone() else { unreachable!() };
+    b.shaded = true;
+    let (r, out) = ed(&mut f, Edit::SetItem { index: i, item: Item::Blob(b) });
+    assert!(r.is_ok(), "{r:?}");
+    assert_eq!(out, "blob G \"\" {g \"\", h} shaded\n");
+
+    // A blob added with an empty label has none: it's written `blob K ""`, not given its name.
+    let k = Blob {
+        name: "K".into(),
+        label: String::new(),
+        elements: vec![],
+        parent: None,
+        shaded: false,
+        color: None,
+        shape: BlobShape::Round,
+        size: None,
+        pos: None,
+        label_place: LabelPlace::Above,
+        span: Span::default(),
+        angle: 0.0,
+    };
+    let (r, out) = ed(&mut f, Edit::AddBlob { blob: k });
+    assert_eq!(r.unwrap().as_deref(), Some("K"));
+    assert!(out.contains("blob K \"\""), "{out}");
+}
