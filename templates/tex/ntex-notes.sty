@@ -3,6 +3,10 @@
 % via tectonic -Z search-path=~/.config/texnvim/templates/tex.
 % To share a .tex with someone / Overleaf: put a copy of this file next to it
 % (and of ntex-blocks.sty: your own blocks, made in Ntex Studio, live there).
+% v11 (2026-12-08): each kind's head and body fonts (face, shape, weight, size)
+% through \ntexhead / \ntexbody, proof and exercise included (same look).
+% Exercise: the homework formats that define \exercise themselves step aside,
+% and its {number} may be left off (Elena's edits on her Mac, 11-23).
 % v10 (2026-11-10): each kind has its own style (ntex theorem, ntex proof, …)
 % and body-font hook, so the Notes look can restyle one kind (same look).
 % v9 (2026-10-12): fonts and palette moved to ntex-base.sty (same look).
@@ -15,7 +19,7 @@
 % Earlier versions: ntex-notes.v1.sty (left rule, Modus colours), ntex-notes.v3.sty (title bars).
 % Everything tunable is near the top: palette, fonts, box shape.
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{ntex-notes}[2026/11/10 v10 ntex notes theme]
+\ProvidesPackage{ntex-notes}[2026/12/08 v11 ntex notes theme]
 
 % ---------------------------------------------------------------- packages
 \RequirePackage[margin=1in]{geometry}
@@ -47,9 +51,15 @@
 \colorlet{ntexHead}{ntexInk}
 % \ntexbody{\itshape}: the style's body font, unless the look set one for this
 % kind (\ntexbody@definition, written into ntex-notes-look.tex by Studio).
-\newcommand\ntexbody[1]{\ifcsname ntexbody@\@currenvir\endcsname\csname ntexbody@\@currenvir\endcsname\else#1\fi}
-\newtheoremstyle{ntexplain}{0pt}{0pt}{\ntexbody{\itshape}}{}{\bfseries\color{ntexHead}}{.}{.6em}{}
-\newtheoremstyle{ntexupright}{0pt}{0pt}{\ntexbody{}}{}{\bfseries\color{ntexHead}}{.}{.6em}{}
+% \ntexhead{\bfseries}: the same for the head ("Definition 1.1 (Name)."), from \ntexhead@definition.
+% \ntexheadfor / \ntexbodyfor name the kind outright, where the font is set inside
+% a box of its own (exercise) or by amsthm's proof rather than by a theorem style.
+\newcommand\ntexheadfor[2]{\ifcsname ntexhead@#1\endcsname\csname ntexhead@#1\endcsname\else#2\fi}
+\newcommand\ntexbodyfor[2]{\ifcsname ntexbody@#1\endcsname\csname ntexbody@#1\endcsname\else#2\fi}
+\newcommand\ntexhead[1]{\ntexheadfor{\@currenvir}{#1}}
+\newcommand\ntexbody[1]{\ntexbodyfor{\@currenvir}{#1}}
+\newtheoremstyle{ntexplain}{0pt}{0pt}{\ntexbody{\itshape}}{}{\ntexhead{\bfseries}\color{ntexHead}}{.}{.6em}{}
+\newtheoremstyle{ntexupright}{0pt}{0pt}{\ntexbody{}}{}{\ntexhead{\bfseries}\color{ntexHead}}{.}{.6em}{}
 
 \theoremstyle{ntexplain}
 \newtheorem{theorem}{Theorem}[section]
@@ -108,6 +118,15 @@
 \tcolorboxenvironment{remark}{ntex remark}
 
 \renewcommand{\qedsymbol}{\textcolor{ntexProofRule!80!black}{$\square$}}
+% amsthm's own proof, with its head ("Proof.") and body fonts through the look
+\renewenvironment{proof}[1][\proofname]{\par
+  \pushQED{\qed}%
+  \normalfont \topsep6\p@\@plus6\p@\relax
+  \trivlist
+  \item[\hskip\labelsep\ntexheadfor{proof}{\itshape}#1\@addpunct{.}]\ntexbodyfor{proof}{}\ignorespaces
+}{%
+  \popQED\endtrivlist\@endpefalse
+}
 \tcolorboxenvironment{proof}{ntex proof}
 
 % ---------------------------------------------------------------- lists, captions
@@ -126,23 +145,25 @@
 \postdate{\par\end{flushleft}\vspace{0.4em}{\color{ntexBlue}\rule{\linewidth}{1.2pt}}\vspace{0.6em}}
 
 % ---------------------------------------------------------------- exercises
-% The homework look (a course-hw.sty), for notes:
+% The homework look, for notes:
 %   \begin{exercise}{2.13.d}[441 only] … \end{exercise}   the question, boxed
-%   \begin{exercise}{} … \end{exercise}                   just "Exercise"
+%   \begin{exercise} … \end{exercise}                     just "Exercise"
+%   \begin{exercise}[bonus] … \end{exercise}              just "Exercise", tagged
 %   \begin{solution} … \end{solution}                      where you work
 % Ochre = given material, kept apart from the theorem colours. A question
 % stays whole (the box doesn't break across pages). The solution is unboxed,
 % so a proof inside it gets the proof block without box-in-box.
-% course-hw.sty loads this file and defines its own problem / \exercise{file} /
-% solution, so these are only defined when it isn't loaded.
+% A homework format (alg01-hw.sty, ana01-hw.sty) loads this file and defines its
+% own problem / \exercise{file} / solution. \exercise{file} is the same name as
+% the exercise block, so these are only defined when \exercise is still free.
 % (the ntexOchre… colours are defined in ntex-base.sty)
 \AtBeginDocument{%
-  \@ifpackageloaded{course-hw}{}{%
-    \NewDocumentEnvironment{exercise}{m o}{%
+  \@ifundefined{exercise}{%
+    \NewDocumentEnvironment{exercise}{g o}{%   % g: the {number} may be left off
       \begin{tcolorbox}[ntex exercise]%
-      {\bfseries\color{ntexHead}Exercise\if\relax\detokenize{#1}\relax\else\ #1\fi}%
+      {\ntexheadfor{exercise}{\bfseries}\color{ntexHead}Exercise\IfValueT{#1}{\if\relax\detokenize{#1}\relax\else\ #1\fi}}%
       \IfValueT{#2}{\hfill{\small\color{ntexHead}\textsc{#2}}}%
-      \par\smallskip
+      \par\smallskip\ntexbodyfor{exercise}{}%
     }{%
       \end{tcolorbox}%
     }%
@@ -151,7 +172,7 @@
     }{%
       \par\bigskip
     }%
-  }%
+  }{}%
 }
 
 \RequirePackage{ntex-blocks}   % blocks made in Ntex Studio (ntex-blocks.sty)
