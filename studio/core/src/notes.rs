@@ -67,8 +67,48 @@ pub const STYLE_CHOICES: &[(&str, &str, &[(&str, &str)])] = &[
     ("heads", "Heads", &[("colored", "In the block's color"), ("ink", "In the text color")]),
 ];
 
-/// Body font, per kind: (value, label).
-pub const BODY_CHOICES: &[(&str, &str)] = &[("italic", "Italic"), ("upright", "Upright")];
+/// Body font shape, per kind: (value, label). The key is `body` (it was the only body setting before v11).
+pub const BODY_CHOICES: &[(&str, &str)] = &[("italic", "Italic"), ("upright", "Upright"), ("smallcaps", "Small caps")];
+
+/// A kind's head and body fonts (ntex-notes.sty v11 reads them through \ntexhead@<env> / \ntexbody@<env>):
+/// (part, label, choices). The keys are `head_<part>` and `body_<part>`, except the body's shape, which is `body`.
+/// Sans is Source Sans, loaded by ntex-notes-fonts.tex only while some kind uses it; it was chosen because it sets well
+/// beside every typeface in FONTS, small caps included, where the NFSS sans (Latin Modern) does not.
+pub const FONT_CHOICES: &[(&str, &str, &[(&str, &str)])] = &[
+    ("face", "Face", &[("serif", "Serif"), ("sans", "Sans")]),
+    ("shape", "Shape", &[("upright", "Upright"), ("italic", "Italic"), ("smallcaps", "Small caps")]),
+    ("weight", "Weight", &[("regular", "Regular"), ("bold", "Bold")]),
+    ("size", "Size", &[("smaller", "Smaller"), ("normal", "Normal"), ("larger", "Larger")]),
+];
+
+/// The font keys, head then body, each over FONT_CHOICES' parts.
+pub const FONT_KEYS: &[&str] = &["head_face", "head_shape", "head_weight", "head_size", "body_face", "body", "body_weight", "body_size"];
+
+const SANS: &str = "\\RequirePackage[scale=0.94]{sourcesanspro}\n\\renewcommand\\familydefault{\\rmdefault}\n";
+
+fn font_part(key: &str) -> &str {
+    if key == "body" { "shape" } else { key.split_once('_').map_or(key, |(_, p)| p) }
+}
+
+fn font_choices(key: &str) -> &'static [(&'static str, &'static str)] {
+    if key == "body" {
+        return BODY_CHOICES;
+    }
+    FONT_CHOICES.iter().find(|(p, ..)| *p == font_part(key)).map_or(&[], |c| c.2)
+}
+
+/// The theme's own font for one kind: proof's head is amsthm's "Proof." (italic, regular); the others' are bold.
+fn default_font(k: &Kind, key: &str) -> &'static str {
+    let proof = k.env == "proof";
+    match key {
+        "head_face" | "body_face" => "serif",
+        "head_shape" => if proof { "italic" } else { "upright" },
+        "head_weight" => if proof { "regular" } else { "bold" },
+        "body" => if k.italic { "italic" } else { "upright" },
+        "body_weight" => "regular",
+        _ => "normal",
+    }
+}
 
 /// The proof's end mark: (value, label).
 pub const QED_CHOICES: &[(&str, &str)] = &[("open", "□ Open square"), ("filled", "■ Filled square"), ("tombstone", "∎ Tombstone"), ("none", "None")];
@@ -135,6 +175,20 @@ pub struct KindLook {
     pub heads: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub body: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head_face: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head_shape: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head_weight: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub head_size: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_face: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_weight: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body_size: Option<String>,
 }
 
 impl KindLook {
@@ -145,6 +199,13 @@ impl KindLook {
             "corners" => Some(&mut self.corners),
             "heads" => Some(&mut self.heads),
             "body" => Some(&mut self.body),
+            "head_face" => Some(&mut self.head_face),
+            "head_shape" => Some(&mut self.head_shape),
+            "head_weight" => Some(&mut self.head_weight),
+            "head_size" => Some(&mut self.head_size),
+            "body_face" => Some(&mut self.body_face),
+            "body_weight" => Some(&mut self.body_weight),
+            "body_size" => Some(&mut self.body_size),
             _ => None,
         }
     }
@@ -157,6 +218,13 @@ impl KindLook {
             "corners" => self.corners.clone(),
             "heads" => self.heads.clone(),
             "body" => self.body.clone(),
+            "head_face" => self.head_face.clone(),
+            "head_shape" => self.head_shape.clone(),
+            "head_weight" => self.head_weight.clone(),
+            "head_size" => self.head_size.clone(),
+            "body_face" => self.body_face.clone(),
+            "body_weight" => self.body_weight.clone(),
+            "body_size" => self.body_size.clone(),
             _ => None,
         }
     }
@@ -179,13 +247,20 @@ pub fn default_kinds() -> BTreeMap<String, KindLook> {
         frame: Some("bar".into()),
         corners: Some("sharp".into()),
         heads: heads.map(Into::into),
-        body: None,
+        ..KindLook::default()
     };
     BTreeMap::from([("proof".into(), own(10, None)), ("exercise".into(), own(30, Some("colored")))])
 }
 
 /// The keys a kind can set for itself, beyond the colours.
-pub const KIND_KEYS: &[&str] = &["bar", "fill", "frame", "corners", "heads", "body"];
+pub const KIND_KEYS: &[&str] = &[
+    "bar", "fill", "frame", "corners", "heads", "body", "head_face", "head_shape", "head_weight", "head_size", "body_face", "body_weight", "body_size",
+];
+
+/// Keys with no shared value: "Every box" gives each kind its own (a kind's fonts start from the theme's own for it).
+fn per_kind(key: &str) -> bool {
+    FONT_KEYS.contains(&key)
+}
 
 /// Whether `key` means anything for this kind (proof's head isn't coloured).
 pub fn applies(env: &str, key: &str) -> bool {
@@ -195,7 +270,7 @@ pub fn applies(env: &str, key: &str) -> bool {
 fn valid(key: &str, value: &str) -> bool {
     match key {
         "bar" => value.parse::<u32>().is_ok_and(|b| b <= 80),
-        "body" => BODY_CHOICES.iter().any(|(v, _)| *v == value),
+        k if FONT_KEYS.contains(&k) => font_choices(k).iter().any(|(v, _)| *v == value),
         "qed" => QED_CHOICES.iter().any(|(v, _)| *v == value),
         _ => STYLE_CHOICES.iter().find(|(k, ..)| *k == key).is_some_and(|(_, _, o)| o.iter().any(|(v, _)| *v == value)),
     }
@@ -287,7 +362,7 @@ impl NotesLook {
         }
         match key {
             "bar" => self.bar.to_string(),
-            "body" => (if kind(env).is_some_and(|k| k.italic) { "italic" } else { "upright" }).into(),
+            k if per_kind(k) => kind(env).map_or("", |kd| default_font(kd, k)).into(),
             _ => self.get(key).into(),
         }
     }
@@ -319,12 +394,12 @@ impl NotesLook {
     }
 
     /// Set `key` for every box ("Every box"): the shared setting, and no kind
-    /// keeps its own. Body has no shared setting, so every kind gets it.
+    /// keeps its own. Fonts have no shared setting, so every kind gets it.
     pub fn set_every(&mut self, key: &str, value: &str) -> bool {
         if !KIND_KEYS.contains(&key) || !valid(key, value) {
             return false;
         }
-        if key == "body" {
+        if per_kind(key) {
             for k in KINDS {
                 self.kind_set(k.env, key, value);
             }
@@ -434,14 +509,14 @@ impl NotesLook {
         KINDS.iter().filter(|k| self.kinds.get(k.env).unwrap_or(&none) != d.get(k.env).unwrap_or(&none)).collect()
     }
 
-    /// The kinds whose box needs its own style: an amsthm kind's body font goes
-    /// through \ntexbody instead.
+    /// The kinds whose box needs its own style: a kind's fonts go through \ntexhead
+    /// and \ntexbody instead (ntex-notes.sty v11).
     fn kinds_restyled(&self) -> Vec<&'static Kind> {
         let d = default_kinds();
-        let boxed = |o: Option<&KindLook>, k: &Kind| {
+        let boxed = |o: Option<&KindLook>, _k: &Kind| {
             let mut o = o.cloned().unwrap_or_default();
-            if k.theorem {
-                o.body = None;
+            for key in FONT_KEYS {
+                o.clear(key);
             }
             o
         };
@@ -467,22 +542,45 @@ impl NotesLook {
             let head = if get("heads") == "ink" { "ntexInk".into() } else { format!("ntex{family}Head") };
             out += &format!("    before upper={{\\colorlet{{ntexHead}}{{{head}}}}},\n");
         }
-        if env.is_some_and(|k| !k.theorem) && get("body") == "italic" {
-            out += "    fontupper=\\itshape,\n";
-        }
         out
     }
 
     /// ntex-notes-fonts.tex, or None for the theme's own Charter at its spacing.
     pub fn fonts_tex(&self) -> Option<String> {
-        if self.font == "charter" && self.spacing == 104 {
+        let sans = self.uses_sans();
+        if self.font == "charter" && self.spacing == 104 && !sans {
             return None;
         }
         let load = FONTS.iter().find(|(v, ..)| *v == self.font).map(|f| f.2).filter(|s| !s.is_empty()).unwrap_or(CHARTER);
+        let sans = if sans { format!("% a box's head or body in Sans (the Notes page's per-kind fonts)\n{SANS}") } else { String::new() };
         Some(format!(
-            "% Written by Ntex Studio (Notes page): the typeface for your notes.\n% Delete this file to go back to Charter.\n{load}\\linespread{{{}}}\n",
+            "% Written by Ntex Studio (Notes page): the typeface for your notes.\n% Delete this file to go back to Charter.\n{load}{sans}\\linespread{{{}}}\n",
             fmt_spread(self.spacing)
         ))
+    }
+
+    /// Whether some kind sets its head or body in Sans.
+    pub fn uses_sans(&self) -> bool {
+        KINDS.iter().any(|k| self.kind_get(k.env, "head_face") == "sans" || self.kind_get(k.env, "body_face") == "sans")
+    }
+
+    /// One kind's head or body font as TeX (`\\sffamily\\itshape…`), or None where it is the theme's own. The head
+    /// is written out in full whenever the body differs in face or size, so the head doesn't take the body's.
+    pub fn font_tex(&self, env: &str, part: &str) -> Option<String> {
+        let k = kind(env)?;
+        let key = |p: &str| if part == "body" && p == "shape" { "body".to_string() } else { format!("{part}_{p}") };
+        let own = |p: &str| self.kind_get(env, &key(p)) != default_font(k, &key(p));
+        let differs = ["face", "shape", "weight", "size"].iter().any(|p| own(p));
+        let shields = part == "head" && (self.kind_get(env, "body_face") != "serif" || self.kind_get(env, "body_size") != "normal");
+        if !differs && !shields {
+            return None;
+        }
+        let get = |p: &str| self.kind_get(env, &key(p));
+        let face = if get("face") == "sans" { "\\sffamily" } else { "\\rmfamily" };
+        let shape = match get("shape").as_str() { "italic" => "\\itshape", "smallcaps" => "\\scshape", _ => "\\upshape" };
+        let weight = if get("weight") == "bold" { "\\bfseries" } else { "\\mdseries" };
+        let size = match get("size").as_str() { "smaller" => "\\small", "larger" => "\\large", _ => "\\normalsize" };
+        Some(format!("{face}{shape}{weight}{size}"))
     }
 
     /// ntex-notes-look.tex, or None for the theme's own colors and boxes.
@@ -514,10 +612,13 @@ impl NotesLook {
             }
             out += "}\n\\fi\n";
         }
-        // an amsthm kind's body font: \ntexbody in ntex-notes.sty reads this
-        for k in KINDS.iter().filter(|k| k.theorem && (self.kind_get(k.env, "body") == "italic") != k.italic) {
-            let font = if k.italic { "\\upshape" } else { "\\itshape" };
-            out += &format!("\\expandafter\\def\\csname ntexbody@{}\\endcsname{{{font}}}\n", k.env);
+        // a kind's head and body fonts: \ntexhead / \ntexbody in ntex-notes.sty (v11) read these
+        for k in KINDS {
+            for (part, hook) in [("head", "ntexhead"), ("body", "ntexbody")] {
+                if let Some(font) = self.font_tex(k.env, part) {
+                    out += &format!("\\expandafter\\def\\csname {hook}@{}\\endcsname{{{font}}}\n", k.env);
+                }
+            }
         }
         let qed = match self.qed.as_str() {
             "filled" => "\\textcolor{ntexProofRule!80!black}{$\\blacksquare$}",
@@ -669,14 +770,45 @@ mod tests {
         l.kind_set("theorem", "body", "upright");
         l.kind_set("proof", "body", "italic");
         let t = l.look_tex().unwrap();
-        assert!(t.contains("\\csname ntexbody@definition\\endcsname{\\itshape}") && t.contains("\\csname ntexbody@theorem\\endcsname{\\upshape}"));
-        assert!(t.contains("fontupper=\\itshape") && !t.contains("ntexbody@proof"));
+        assert!(t.contains("\\csname ntexbody@definition\\endcsname{\\rmfamily\\itshape\\mdseries\\normalsize}"));
+        assert!(t.contains("\\csname ntexbody@theorem\\endcsname{\\rmfamily\\upshape\\mdseries\\normalsize}"));
+        // v11: proof's body goes through its hook too, not the box (amsthm's proof resets the font)
+        assert!(t.contains("\\csname ntexbody@proof\\endcsname{\\rmfamily\\itshape\\mdseries\\normalsize}") && !t.contains("fontupper"));
         assert!(!t.contains("ntex theorem/.style") && !t.contains("ntex definition/.style"), "a body font alone writes no box");
         let mut l = NotesLook::default();
         assert!(l.set("qed", "filled") && !l.set("qed", "heart"));
         assert!(l.look_tex().unwrap().contains("\\renewcommand{\\qedsymbol}{\\textcolor{ntexProofRule!80!black}{$\\blacksquare$}}"));
         l.set_every("body", "upright");
         assert_eq!(l.kind_get("lemma", "body"), "upright");
+    }
+
+    #[test]
+    fn fonts_per_kind() {
+        let mut l = NotesLook::default();
+        // the theme's own: bold upright heads, proof's italic regular "Proof.", nothing written
+        assert_eq!(l.kind_get("definition", "head_weight"), "bold");
+        assert_eq!((l.kind_get("proof", "head_shape").as_str(), l.kind_get("proof", "head_weight").as_str()), ("italic", "regular"));
+        assert!(l.look_tex().is_none() && l.fonts_tex().is_none() && !l.uses_sans());
+        assert!(l.kind_set("definition", "head_shape", "smallcaps") && l.kind_set("definition", "head_weight", "regular"));
+        assert!(!l.kind_set("definition", "head_shape", "oblique") && !l.kind_set("definition", "body_size", "huge"));
+        let t = l.look_tex().unwrap();
+        assert!(t.contains("\\csname ntexhead@definition\\endcsname{\\rmfamily\\scshape\\mdseries\\normalsize}"));
+        assert!(!t.contains("ntexbody@definition") && !t.contains("ntex definition/.style"), "a head font writes no body and no box");
+        // a smaller sans body: the head is written out too, so it keeps its own face and size
+        l.kind_set("example", "body_face", "sans");
+        l.kind_set("example", "body_size", "smaller");
+        let t = l.look_tex().unwrap();
+        assert!(t.contains("ntexbody@example\\endcsname{\\sffamily\\upshape\\mdseries\\small}"));
+        assert!(t.contains("ntexhead@example\\endcsname{\\rmfamily\\upshape\\bfseries\\normalsize}"));
+        assert!(l.uses_sans() && l.fonts_tex().unwrap().contains("{sourcesanspro}") && l.fonts_tex().unwrap().contains("XCharter"));
+        // Every box sets each kind; proof's head included
+        l.set_every("head_size", "larger");
+        assert!(KINDS.iter().all(|k| l.kind_get(k.env, "head_size") == "larger"));
+        assert!(l.look_tex().unwrap().contains("ntexhead@proof\\endcsname{\\rmfamily\\itshape\\mdseries\\large}"));
+        // a round trip keeps them; nonsense is dropped
+        assert_eq!(parse(&serde_json::to_string(&l).unwrap()), l);
+        let bad = parse(r##"{"kinds":{"remark":{"head_face":"comic","body_size":"smaller"}}}"##);
+        assert_eq!(bad.kinds.get("remark"), Some(&KindLook { body_size: Some("smaller".into()), ..Default::default() }));
     }
 
     #[test]
@@ -711,6 +843,20 @@ fn dump() {
     l.set_color("ntexInk", 0x003e6b);
     l.set_color("ntexProofBack", 0xf0f0f0);
     std::fs::write(dir.join("look-styled.tex"), l.look_tex().unwrap()).unwrap();
+    // per-kind fonts (v11): a small-caps definition head, an upright theorem, a smaller sans example body, a bold
+    // upright "Proof.", a larger exercise head
+    let mut f = NotesLook::default();
+    f.kind_set("definition", "head_shape", "smallcaps");
+    f.kind_set("definition", "head_weight", "regular");
+    f.kind_set("theorem", "body", "upright");
+    f.kind_set("example", "body_face", "sans");
+    f.kind_set("example", "body_size", "smaller");
+    f.kind_set("proof", "head_shape", "upright");
+    f.kind_set("proof", "head_weight", "bold");
+    f.kind_set("exercise", "head_size", "larger");
+    f.kind_set("remark", "head_face", "sans");
+    std::fs::write(dir.join("look-fonts.tex"), f.look_tex().unwrap()).unwrap();
+    std::fs::write(dir.join("fonts-fonts.tex"), f.fonts_tex().unwrap()).unwrap();
     // one kind restyled, the rest the theme's
     let mut l = NotesLook::default();
     l.kind_set("proof", "bar", "0");
