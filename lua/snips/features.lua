@@ -306,18 +306,71 @@ local function matrix_line_lead(line)
   return run and (run:gsub("^%s+", "")) or ""
 end
 
+-- Whether the row before the caret already ends in \\ (spaces after it, \\[2pt]
+-- and \\* aside): an even run of backslashes, so \\\{ isn't one.
+local function matrix_row_ended(before)
+  local s = before:gsub("%s+$", "")
+  s = s:gsub("%b[]$", "")
+  s = s:gsub("%*$", "")
+  local run = s:match("\\+$")
+  return run ~= nil and #run % 2 == 0
+end
+
+-- Whether the caret is on the line that opens the frame, with only its opening
+-- before it: \begin{name} and its arguments ({cc}, [t]), or a matrix macro's {.
+local function matrix_opening_line(ctx, f)
+  local before = ctx.line:sub(1, ctx.col)
+  local rest
+  if f.kind == "environment" then
+    local pat = "\\begin{" .. f.name .. "}"
+    local last, from = nil, 1
+    while true do
+      local _, e = before:find(pat, from, true)
+      if not e then
+        break
+      end
+      last, from = e, e + 1
+    end
+    if not last then
+      return false
+    end
+    rest = before:sub(last + 1)
+    local n
+    repeat
+      n = #rest
+      rest = rest:gsub("^%b{}", "")
+      rest = rest:gsub("^%b[]", "")
+    until #rest == n
+  else
+    rest = before:match("\\" .. f.name .. "%s*{(.*)$")
+    if not rest then
+      return false
+    end
+  end
+  return rest:match("^%s*$") ~= nil
+end
+
 function M.matrix_newline(ctx)
   local f = matrix_frame(ctx)
   if not f then
     return false
   end
+  -- On the line that opens it there is no row yet to end: an ordinary
+  -- Return (a \\ there makes an empty first row).
+  if matrix_opening_line(ctx, f) then
+    return false
+  end
   local added = matrix_line_lead(ctx.line)
+  local before = ctx.line:sub(1, ctx.col)
+  -- A row already ended with \\ by hand isn't ended again: just the next row.
+  local ended = matrix_row_ended(before)
   if frame_multiline(ctx, f) then
     local indent = ctx.line:match("^%s*")
-    api.nvim_buf_set_text(ctx.buf, ctx.row, ctx.col, ctx.row, ctx.col, { " \\\\", indent .. added })
+    api.nvim_buf_set_text(ctx.buf, ctx.row, ctx.col, ctx.row, ctx.col, { ended and "" or " \\\\", indent .. added })
     set_cursor({ ctx.row + 1, #indent + #added })
   else
-    local ins = " \\\\  " .. added
+    local gap = #before:match("[ \t]*$")
+    local ins = (ended and string.rep(" ", math.max(0, 2 - gap)) or " \\\\  ") .. added
     api.nvim_buf_set_text(ctx.buf, ctx.row, ctx.col, ctx.row, ctx.col, { ins })
     set_cursor({ ctx.row, ctx.col + #ins })
   end
