@@ -70,6 +70,19 @@ local function mine(T)
       "b<CR>", D("\\begin{pmatrix}\na & b \\\\\n‸\n\\end{pmatrix}"),
       "c<S-CR>", D("\\begin{pmatrix}\na & b \\\\\nc\n\\end{pmatrix}‸"),
     })
+    T.case("matrix: a row ended with \\\\ by hand, Enter adds no second \\\\", ft, D("\\begin{pmatrix}\na & b \\\\‸\n\\end{pmatrix}"), {
+      "<CR>", D("\\begin{pmatrix}\na & b \\\\\n‸\n\\end{pmatrix}"),
+    })
+    T.case("matrix: \\\\[2pt] ends the row too", ft, D("\\begin{pmatrix}\na & b \\\\[2pt]‸\n\\end{pmatrix}"), {
+      "<CR>", D("\\begin{pmatrix}\na & b \\\\[2pt]\n‸\n\\end{pmatrix}"),
+    })
+    -- (in .tex VimTeX indents the new line, as any Enter does)
+    T.case("matrix: Enter on the \\begin line is a plain Enter (no empty first row)", ft, D("\\begin{pmatrix}‸\n\\end{pmatrix}"), {
+      "<CR>", D("\\begin{pmatrix}\n" .. (ft == "tex" and "  " or "") .. "‸\n\\end{pmatrix}"),
+    })
+    T.case("matrix inline: a row ended by hand gets no second \\\\", ft, I("\\begin{pmatrix}a & b \\\\‸\\end{pmatrix}"), {
+      "<CR>", I("\\begin{pmatrix}a & b \\\\  ‸\\end{pmatrix}"),
+    })
     T.case("dm-style text inside \\text{} does not expand math snippets", ft, I("\\text{‸}"), { "sr", I("\\text{sr‸}") })
 
     io.write(("\n-- %s: visual (select mode)\n"):format(ft))
@@ -984,6 +997,21 @@ local function text_envs(T)
   T.case("enum<Tab> → enumerate", "tex", "‸", { "enum<Tab>", "\\begin{enumerate}\n\t\\item ‸\n\\end{enumerate}" })
   T.case("item<Tab> → itemize", "tex", "‸", { "item<Tab>", "\\begin{itemize}\n\t\\item ‸\n\\end{itemize}" })
   T.case("ali<Tab> → align*", "tex", "‸", { "ali<Tab>", "\\begin{align*}\n\t‸\n\\end{align*}" })
+  T.case("align*: Enter mid-row still writes \\\\", "tex", "\\begin{align*}\n\tx &= 1‸\n\\end{align*}", {
+    "<CR>", "\\begin{align*}\n\tx &= 1 \\\\\n\t‸\n\\end{align*}",
+  })
+  T.case("align*: a row ended with \\\\ by hand, Enter adds no second \\\\", "tex", "\\begin{align*}\n\tx &= 1 \\\\‸\n\\end{align*}", {
+    "<CR>", "\\begin{align*}\n\tx &= 1 \\\\\n\t‸\n\\end{align*}",
+  })
+  T.case("align*: \\\\* ends the row too", "tex", "\\begin{align*}\n\tx &= 1 \\\\*‸\n\\end{align*}", {
+    "<CR>", "\\begin{align*}\n\tx &= 1 \\\\*\n\t‸\n\\end{align*}",
+  })
+  T.case("align*: Enter on the \\begin line writes no \\\\", "tex", "\\begin{align*}‸\n\\end{align*}", {
+    "<CR>", "\\begin{align*}\n  ‸\n\\end{align*}",
+  })
+  T.case("array{cc}: Enter on the \\begin line writes no \\\\", "tex", "\\[\n\\begin{array}{cc}‸\n\\end{array}\n\\]", {
+    "<CR>", "\\[\n\\begin{array}{cc}\n  ‸\n\\end{array}\n\\]",
+  })
   T.case("beg<Tab> → name mirrored", "tex", "‸", { "beg<Tab>", { "\\begin{}\n\t\n\\end{}", mode = "i" }, "proof", "\\begin{proof‸}\n\t\n\\end{proof}" })
   T.case("typing 'items are' doesn't expand", "tex", "‸", { "items are", "items are‸" })
   T.case("typing 'began to' doesn't expand", "tex", "‸", { "began to", "began to‸" })
