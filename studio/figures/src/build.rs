@@ -29,7 +29,36 @@ pub fn build(fig_path: &Path, templates_tex: &Path) -> Result<Built, String> {
 /// so no tectonic outlives the studio.
 pub fn build_cancellable(fig_path: &Path, templates_tex: &Path, cancel: &AtomicBool) -> Result<Built, String> {
     let src = std::fs::read_to_string(fig_path).map_err(|e| format!("can't read {}: {e}", fig_path.display()))?;
-    build_source_cancellable(&src, &fig_path.with_extension("pdf"), templates_tex, cancel)
+    let pdf = fig_path.with_extension("pdf");
+    if has_powerset_graph(&src) {
+        return Err(keep_powersets(&src, fig_path, &pdf, templates_tex, cancel));
+    }
+    build_source_cancellable(&src, &pdf, templates_tex, cancel)
+}
+
+/// Is there a graph of Powerset's in the file? Powerset writes a graph into a
+/// .fig as lines that are comments here: `%| graph at (4, 0)` … `%| end`.
+pub fn has_powerset_graph(src: &str) -> bool {
+    src.lines().any(|l| l.trim_start().strip_prefix("%|").is_some_and(|r| matches!(r.split_whitespace().next(), Some("graph" | "numberline"))))
+}
+
+/// Why a figure with a graph in it isn't built here.
+pub const KEPT_NOTE: &str = "the graph in it is Powerset's, so its PDF was kept; open the figure in Powerset to redraw it";
+
+/// A figure with a graph of Powerset's: only Powerset can draw all of it, so
+/// the PDF it built stays (a PDF older than its .fig is redrawn when the
+/// figure is opened there). With no PDF yet, the part that is ours is built, so
+/// the notes compile, and dated before the .fig, so Powerset still redraws it.
+fn keep_powersets(src: &str, fig_path: &Path, pdf: &Path, templates_tex: &Path, cancel: &AtomicBool) -> String {
+    if pdf.exists() {
+        return KEPT_NOTE.into();
+    }
+    if let Err(e) = build_source_cancellable(src, pdf, templates_tex, cancel) {
+        return e;
+    }
+    let before = std::fs::metadata(fig_path).and_then(|m| m.modified()).map(|t| t - Duration::from_secs(1));
+    let _ = before.and_then(|t| std::fs::File::options().write(true).open(pdf)?.set_modified(t));
+    "the graph in it is Powerset's, so its PDF has everything but the graph; open the figure in Powerset to draw it".into()
 }
 
 /// What a cancelled build returns.

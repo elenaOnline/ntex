@@ -270,6 +270,10 @@ log, Neovim's diagnostics and `ntex-fig` hide them; `ntex-fig -v` shows them.
   follow everywhere), TikZ, and `\usetikzlibrary{cd,arrows.meta,calc,hobby}`.
 - It's built in a temp dir and renamed into place, so a broken build never
   replaces a good PDF.
+- A figure with a graph of Powerset's in it (`%| graph` … `%| end`, comments
+  here) keeps the PDF Powerset built, and the build says so. Powerset redraws
+  it when you open the figure there, because the PDF is then older than the
+  `.fig`.
 
 `ntex-fig check x.fig` prints the diagnostics (`-v` adds the notes).
 `ntex-fig tikz x.fig` prints the TikZ, and `--portable` inlines the colours
