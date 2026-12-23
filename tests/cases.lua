@@ -578,6 +578,32 @@ local function figures(T)
   T.ok("     no ntex-fig → the built-in TEMPLATE (subfolders made)", fb.none == "% Ntex Figures — this file draws figures/nested/no-cli.pdf. Save to rebuild; Space g opens the window.", vim.inspect(fb))
   T.ok("     an existing .fig is left as it is", fb.kept == "A -> B % mine", vim.inspect(fb))
 
+  -- a picture from another program: Space g and :Figure leave it, and make no .fig --
+  local PLOT = root .. "/doc6/figures/plot.pdf"
+  T.lua([[
+    local p = ...
+    vim.fn.mkdir(vim.fs.dirname(p), "p")
+    vim.fn.writefile({ "%PDF a plot" }, p)
+    vim.fn.writefile({ "png" }, vim.fs.dirname(p) .. "/fig-7.png")
+    _G.__said, _G.__notify = {}, vim.notify
+    vim.notify = function(m) table.insert(_G.__said, m) end
+  ]], PLOT)
+  edit("doc6/p.tex", { "Text.", "  \\includegraphics{figures/plot}", "More." }, 2, 2)
+  before = T.lua([[return vim.api.nvim_buf_get_lines(0, 0, -1, false)]])
+  local launches = T.lua([[return #require("config.figures").launched]])
+  normal_keys(" g")
+  T.lua([[vim.cmd("Figure plot"); vim.wait(500, function() return #_G.__said >= 2 end, 20); vim.wait(200)]])
+  local other = T.lua([[
+    local p, f = ..., require("config.figures")
+    vim.notify = _G.__notify
+    return { said = _G.__said, pdf = vim.fn.readfile(p)[1], fig = vim.fn.filereadable((p:gsub("pdf$", "fig"))) == 1,
+      lines = vim.api.nvim_buf_get_lines(0, 0, -1, false), launched = #f.launched, next = f.next_name(vim.fs.dirname(p)) }
+  ]], PLOT)
+  T.ok("tex  Space g and :Figure on a picture with no .fig leave it, make nothing and say why",
+    other.pdf == "%PDF a plot" and not other.fig and vim.deep_equal(before, other.lines) and other.launched == launches
+      and #other.said == 2 and other.said[1]:find("plot.pdf is a finished picture", 1, true) ~= nil, vim.inspect(other))
+  T.ok("     …and the next free name is past a finished fig-7.png", other.next == "fig-8", vim.inspect(other.next))
+
   -- Space g elsewhere: asks for a name, creates the file, inserts the block --
   T.lua([[vim.fn.mkdir(... .. "/doc2/figures", "p"); vim.fn.writefile({}, ... .. "/doc2/figures/fig-3.fig")]], root)
   edit("doc2/b.tex", { "\\begin{proof}", "  Consider the square.", "\\end{proof}" }, 2, 5)
