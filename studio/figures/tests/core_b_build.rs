@@ -39,6 +39,39 @@ fn builds_atomically_and_keeps_the_old_pdf_on_error() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A plot from another program at figures/plot.pdf is never lost to a build.
+#[test]
+fn another_programs_picture_is_kept_beside() {
+    let dir = tmp("anothers");
+    let out = dir.join("plot.pdf");
+    let before = dir.join("plot-before.pdf");
+    let names = || {
+        let mut v: Vec<_> = std::fs::read_dir(&dir).unwrap().flatten().map(|e| e.file_name().to_string_lossy().to_string()).collect();
+        v.sort();
+        v
+    };
+    let theirs = b"%PDF-1.4\n%\xac\xdc \xab\xba\n1 0 obj\na plot from matplotlib".to_vec();
+    std::fs::write(&out, &theirs).unwrap();
+    assert!(is_anothers(&out));
+    // a build that fails leaves it alone
+    assert!(build_figure(&fig(vec![node("A", "\\nosuchmacro", None)]), &out, &templates_tex()).is_err());
+    assert_eq!((names(), std::fs::read(&out).unwrap()), (vec!["plot.pdf".to_string()], theirs.clone()));
+    // one that works keeps a copy; the next is over our own, and keeps nothing
+    build_figure(&square(), &out, &templates_tex()).expect("builds");
+    assert!(!is_anothers(&out), "tectonic's PDFs start as TECTONIC_PDF says");
+    assert_eq!(std::fs::read(&before).unwrap(), theirs);
+    build_figure(&square(), &out, &templates_tex()).expect("builds again");
+    assert_eq!(names(), ["plot-before.pdf", "plot.pdf"]);
+    // the script runs again: its new picture gets a name of its own
+    let newer = [theirs.clone(), b" again".to_vec()].concat();
+    std::fs::write(&out, &newer).unwrap();
+    assert_eq!(keep_anothers(&out).unwrap(), keep_anothers(&out).unwrap(), "one copy, however often it is asked for");
+    assert_eq!(std::fs::read(&before).unwrap(), theirs);
+    assert_eq!(std::fs::read(dir.join("plot-before-2.pdf")).unwrap(), newer);
+    assert_eq!(names().len(), 3);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn every_kind_compiles_in_her_theme() {
     // one document with a bit of everything (a real TeX run)
