@@ -236,6 +236,8 @@ pub(crate) fn parse_arrow(s: &str, grid: bool) -> Option<ArrowTok> {
         "⇢" => return simple(Head::To, Line::Dashed, false),
         "↔" | "⟷" => return simple(Head::Both, Line::Solid, false),
         "←" | "⟵" => return simple(Head::To, Line::Solid, true),
+        // a line, as a graph's edges are written elsewhere (in a grid, dashes are part of an arrow)
+        "--" if !grid => return simple(Head::Plain, Line::Solid, false),
         _ => {}
     }
     // a quoted label becomes a placeholder

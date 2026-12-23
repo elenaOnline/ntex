@@ -81,7 +81,8 @@ Options after `TO`, in any order:
   or, when there is one, on the opposite side of the arrow from it)
 - **line:** `dashed`, `dotted`, `thick`, `color=<palette name>`
 - **no head:** `plain` makes a line of it, with any label, bend or dashes:
-  `A -5-> B plain`. It runs right to a dot, and to a node with no label.
+  `A -5-> B plain`. `A -- B` says the same. It runs right to a dot, and to a
+  node with no label.
 - **position:** `near-start`, `near-end` (label position)
 
 Palette names are `blue violet teal maroon green ochre grey ink` (her

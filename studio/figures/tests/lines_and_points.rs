@@ -138,3 +138,21 @@ fn a_side_with_no_dot_is_said_not_swallowed() {
     let (_, d) = parse::parse("v at (0,0) label=above");
     assert!(d.iter().any(|d| d.severity == Severity::Warning), "{d:?}");
 }
+
+#[test]
+fn two_dashes_are_a_line_too() {
+    for (src, says) in [("A -- B", "A -> B plain"), ("A -- B -- C", "A -> B plain\nB -> C plain"), ("A -- B dashed", "A --> B plain")] {
+        let f = fig(src);
+        assert!(f.items.iter().filter(|i| matches!(i, Item::Arrow(_))).all(|i| matches!(i, Item::Arrow(a) if a.head == Head::Plain)), "{src}");
+        assert_eq!(f.items.iter().filter(|i| matches!(i, Item::Arrow(_))).count(), says.lines().count(), "{src}");
+        let again = fig(says);
+        let line = |f: &Figure| f.items.iter().filter_map(|i| if let Item::Arrow(a) = i { Some((a.from.clone(), a.to.clone(), a.line, a.label.clone())) } else { None }).collect::<Vec<_>>();
+        assert_eq!(line(&f), line(&again), "{src} is {says}");
+    }
+    // what had dashes in it already is read as it was
+    assert!(matches!(&fig("A --f--> B").items.iter().find(|i| matches!(i, Item::Arrow(_))), Some(Item::Arrow(a)) if a.head == Head::To && a.line == Line::Dashed));
+}
+#[test]
+fn a_bullet_is_a_bullet_on_the_canvas() {
+    assert_eq!(ntex_figures::unicode::preview(r"\bullet"), "•");
+}

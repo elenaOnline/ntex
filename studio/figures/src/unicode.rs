@@ -42,6 +42,7 @@ const TABLE: &[(char, &str)] = &[
     ('∣', r"\mid"), ('∤', r"\nmid"), ('⊔', r"\sqcup"), ('⨿', r"\amalg"), ('…', r"\dots"),
     ('⋯', r"\cdots"), ('√', r"\surd"), ('†', r"\dagger"), ('⊢', r"\vdash"), ('∫', r"\int"),
     ('⊞', r"\boxplus"), ('≪', r"\ll"), ('≫', r"\gg"), ('∝', r"\propto"), ('⊏', r"\sqsubset"),
+    ('•', r"\bullet"), ('⋮', r"\vdots"), ('⋱', r"\ddots"),
     ('ℵ', r"\aleph"), ('∗', "*"), ('−', "-"), ('′', "'"), ('″', "''"),
 ];
 

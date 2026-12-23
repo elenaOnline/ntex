@@ -15,7 +15,7 @@ B <-f- A         A <-> B           A = B       g |-> h   (or ↦)
 
 - **Shape:** `bend`, `bend-left`, `bend-right`, `bend=40`, `loop`
 - **Label:** `swap`, `iso`, `near-start`, `near-end`, `middle`
-- **Line:** `dashed`, `dotted`, `thick`, `color=…`, `plain` (no head: `A -5-> B plain`)
+- **Line:** `dashed`, `dotted`, `thick`, `color=…`, `plain` (no head: `A -5-> B plain`, or `A -- B`)
 
 Colours: `blue violet teal maroon green ochre grey ink`.
 
