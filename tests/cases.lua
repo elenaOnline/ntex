@@ -936,6 +936,24 @@ local function system(T)
     cc.before[1] == (want_on and 1 or 0))
   T.ok("     <F2> on: \\alpha shows as " .. tostring(cc.on[2]), cc.on[1] == 1 and cc.on[2] == "α")
   T.ok("     <F2> off again: source shown", cc.off[1] == 0)
+  -- Markdown's table: the signs LaTeX prints, two characters (a relation and its slash) included
+  local signs = T.lua([[
+    local file = vim.fn.stdpath("config") .. "/tools/conceal_maps.json"
+    local cmd = vim.json.decode(table.concat(vim.fn.readfile(file), "\n")).cmd_symbols
+    local ns, b = vim.api.nvim_create_namespace("conceal_test"), vim.api.nvim_create_buf(false, true)
+    vim.api.nvim_buf_set_lines(b, 0, -1, false, { "abcdef" })
+    local refused = {}
+    for name, sign in pairs(cmd) do
+      local ok = pcall(vim.api.nvim_buf_set_extmark, b, ns, 0, 0, { end_col = 3, conceal = sign })
+      if not ok and name ~= "textcompwordmark" then -- prints nothing: a zero-width sign
+        refused[#refused + 1] = name
+      end
+    end
+    return { refused = refused, nleqslant = cmd.nleqslant, lneq = cmd.lneq, backepsilon = cmd.backepsilon }
+  ]])
+  T.ok("     Markdown conceal: \\nleqslant is " .. signs.nleqslant .. ", not \\lneq's " .. signs.lneq,
+    signs.nleqslant == "⩽̸" and signs.nleqslant ~= signs.lneq and signs.backepsilon == "϶")
+  T.ok("     Neovim accepts every sign in the table", #signs.refused == 0, vim.inspect(signs.refused))
 
   io.write("\n-- texlab completion through blink.cmp\n")
   T.open("tex", "\\documentclass{article}\n\\begin{document}\n\\section{A}\\label{sec:alpha}\n\\newcommand{\\myop}{x}\nSee ‸\n\\end{document}")
