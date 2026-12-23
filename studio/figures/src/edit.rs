@@ -50,7 +50,7 @@ fn apply_inner(fig: &mut Figure, edit: &Edit) -> Result<Option<String>, String> 
         Edit::AddNode { label: typed, pos } => {
             let (name, label) = name_from_label(fig, typed);
             spelling::record(fig, &format!("node:{name}"), &label, &clean(typed.trim()));
-            fig.items.push(Item::Node(Node { name: name.clone(), label, pos: Some(*pos), color: None, span: Span::default() }));
+            fig.items.push(Item::Node(Node { name: name.clone(), label, pos: Some(*pos), color: None, mark: Mark::None, label_place: None, span: Span::default() }));
             Ok(Some(name))
         }
         Edit::MoveNode { name, pos } => {
@@ -834,7 +834,7 @@ fn duplicate(fig: &mut Figure, obj: &ObjRef) -> Result<Option<String>, String> {
             let new = fresh_name(fig);
             let raw = spelling::raw(fig, &format!("node:{}", o.name), &o.label);
             spelling::record(fig, &format!("node:{new}"), &o.label, &raw);
-            fig.items.push(Item::Node(Node { name: new.clone(), label: o.label.clone(), pos: Some(pos), color: o.color.clone(), span: Span::default() }));
+            fig.items.push(Item::Node(Node { name: new.clone(), label: o.label.clone(), pos: Some(pos), color: o.color.clone(), mark: o.mark, label_place: o.label_place, span: Span::default() }));
             Ok(Some(new))
         }
         ObjRef::Element(name) => {

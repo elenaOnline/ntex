@@ -25,12 +25,12 @@ syn match ntexfigGroup /\v((^|;)\s*cayley\s+)@<=[A-Za-z]+\d*(\s+x\s+[A-Za-z]+\d+
 syn match ntexfigGenerators /\v\<[^-=<>.|][^<>]*\>/ contains=ntexfigCommand
 
 " Options: bare words, and key=value
-syn match ntexfigOption /\v(\s)@<=(bend-left|bend-right|near-start|near-end|bend|loop|swap|iso|dashed|dotted|thick|shaded|legend|axes|axis|labels|rotation)(\s|;|\=|$)@=/
+syn match ntexfigOption /\v(\s)@<=(bend-left|bend-right|near-start|near-end|bend|loop|swap|iso|dashed|dotted|thick|plain|dot|ring|shaded|legend|axes|axis|labels|rotation)(\s|;|\=|$)@=/
 syn match ntexfigOption /\v(\s)@<=(color|shape|size|label|labels|layout|turn|flip|radius|bend|rotation)\=@=/ nextgroup=ntexfigEquals
 syn match ntexfigEquals /=/ contained nextgroup=ntexfigValue
 syn match ntexfigValue /[^ \t;{}"]\+/ contained contains=ntexfigNumber,ntexfigPalette
 syn keyword ntexfigPalette blue violet teal maroon green ochre grey ink contained
-syn keyword ntexfigPalette round tall wide bean above below left right inside circle prism grid none contained
+syn keyword ntexfigPalette round tall wide bean circle above below left right inside circle prism grid none contained
 
 " Arrows: -> -f-> ->> >-> hook-> => --> ..> <-f- <-> = |-> ↦ (labels between the dashes)
 syn match ntexfigArrowLabel /\v([-=.])@<=(hook)@![^-=.<>| \t"]+([-=.])@=/ contained contains=ntexfigCommand

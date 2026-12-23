@@ -21,7 +21,7 @@ A ->> B  onto    A >-> B  into     A hook-> B  inclusion
 A => B   double  A --> B  dashed   A ..> B     dotted
 B <-f- A         A <-> B           A = B       g |-> h   (or ↦)
 ```
-Options: `bend` `bend-left` `bend-right` `bend=40` `loop` `swap` `iso` `dashed` `dotted` `thick` `color=blue|violet|teal|maroon|green|ochre|grey|ink` `near-start` `near-end`
+Options: `bend` `bend-left` `bend-right` `bend=40` `loop` `swap` `iso` `dashed` `dotted` `thick` `plain` `color=blue|violet|teal|maroon|green|ochre|grey|ink` `near-start` `near-end`
 
 ## Placing
 `A at 1,0` (column, row; rows go down) · `A at (3.2,-1)` (cm, y up) · no position: placed for you · `spacing 2.8,2` · `scale 1.2` · `size small|normal|large`
@@ -45,7 +45,7 @@ blob G "G" {e, g, g^2, g^3}
 blob K "\ker\varphi" in G shaded {e, g^2}
 G -φ-> H ; g |-> h
 ```
-Options: `shaded` `color=…` `shape=round|tall|wide|bean` `size=w,h` `angle=θ` `at …` `label=above|below|left|right|inside`
+Options: `shaded` `color=…` `shape=round|tall|wide|bean|circle` `size=w,h` `angle=θ` `at …` `label=above|below|left|right|inside`
 
 ## N-gons (dihedral pictures)
 `ngon P 4` · `labels a,b,c,d` (`labels=none` hides them, `labels 1,,3,4` one) · `axes` · `axis k` / `axis k.5` · `rotation[=k]` (`rotation cw`, `rotation=-k`, `rotation edge=3`) · `turn=k` (`turn=-1`) · `flip=k` · `radius=r` · `angle=θ` · `plain` · `color=…` · `at …`

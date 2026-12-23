@@ -633,7 +633,7 @@ Arrows: FROM <arrow> TO [options]
   A <-> B, A <-f-> B         both ways
   A = B                      equals (double line, no head)
   g |-> h  or  g ↦ h          maps-to, element to element
-Options after TO, any order: bend | bend-left | bend-right | bend=40 | loop (self-arrow: A -e-> A loop) | swap (label on the other side) | iso (adds ≅) | dashed | dotted | thick | color=NAME | near-start | near-end
+Options after TO, any order: bend | bend-left | bend-right | bend=40 | loop (self-arrow: A -e-> A loop) | swap (label on the other side) | iso (adds ≅) | dashed | dotted | thick | plain (no head) | color=NAME | near-start | near-end
 Colours: blue violet teal maroon green ochre grey ink.
 One map = one statement: put all its options on that one line (`A --f--> B` is already dashed and labelled). Never write the same arrow twice; to change an arrow, edit its statement.
 
@@ -660,7 +660,7 @@ Blobs (sets, functions, kernels, images)
   blob G "G" {e, g, g^2, g^3}
   blob K "\ker\varphi" in G shaded {e, g^2}
 - Elements are points (names unique in the whole figure). An element listed in a child blob is also in its parent: never list it in both; move it to the child.
-- Options: shaded | color=NAME | shape=round|tall|wide|bean | size=w,h | at … | label=above|below|left|right|inside
+- Options: shaded | color=NAME | shape=round|tall|wide|bean|circle | size=w,h | at … | label=above|below|left|right|inside
 - Arrows between blobs (G -φ-> H) are drawn blob to blob; between elements (g |-> h) point to point.
 
 N-gons (dihedral pictures)

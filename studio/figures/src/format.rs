@@ -249,7 +249,7 @@ pub(crate) fn absorption(fig: &Figure) -> HashMap<usize, usize> {
     let implicit: HashSet<&str> = fig.hints.implicit.iter().map(|s| s.as_str()).collect();
     let grid: HashSet<usize> = fig.grid_items.iter().map(|x| x.0).collect();
     let is_imp = |k: usize| -> bool {
-        !grid.contains(&k) && matches!(&fig.items[k], Item::Node(n) if implicit.contains(n.name.as_str()) && n.color.is_none())
+        !grid.contains(&k) && matches!(&fig.items[k], Item::Node(n) if implicit.contains(n.name.as_str()) && n.color.is_none() && n.mark == Mark::None && n.label_place.is_none())
     };
     let mut res = HashMap::new();
     let mut i = 0;
@@ -360,12 +360,14 @@ fn grid_verdict(fig: &Figure, source: &str, derived: &[usize]) -> Verdict {
             }
             s = format!("{} {}", n.name, quote(&sp(fig, &format!("node:{}", n.name), &n.label)));
         }
+        let marks = mark_words(n);
+        if (n.color.is_some() || !marks.is_empty()) && s.is_empty() {
+            s = n.name.clone();
+        }
         if let Some(c) = &n.color {
-            if s.is_empty() {
-                s = n.name.clone();
-            }
             s.push_str(&format!(" color={c}"));
         }
+        s.push_str(&marks);
         if !s.is_empty() {
             sup.push(s);
         }
@@ -496,6 +498,24 @@ fn term(fig: &Figure, n: &Node, inline: bool) -> String {
         if let Some(c) = &n.color {
             s.push_str(&format!(" color={c}"));
         }
+        s.push_str(&mark_words(n));
+    }
+    s
+}
+
+/// ` dot label=above`: a node's mark, and the side its label is on.
+fn mark_words(n: &Node) -> String {
+    let mut s = match n.mark {
+        Mark::None => String::new(),
+        Mark::Dot => " dot".to_string(),
+        Mark::Ring => " ring".to_string(),
+    };
+    match n.label_place {
+        None | Some(LabelPlace::Inside) => {}
+        Some(LabelPlace::Above) => s.push_str(" label=above"),
+        Some(LabelPlace::Below) => s.push_str(" label=below"),
+        Some(LabelPlace::Left) => s.push_str(" label=left"),
+        Some(LabelPlace::Right) => s.push_str(" label=right"),
     }
     s
 }
@@ -536,6 +556,7 @@ pub(crate) fn arrow_token(head: Head, line: Line, label: Option<&str>) -> (Strin
     };
     match head {
         Head::To => (body("", line, ">"), None),
+        Head::Plain => (body("", line, ">"), Some("plain")),
         Head::TwoHeads => (body("", line, ">>"), None),
         Head::Tail => (body(">", line, ">"), None),
         Head::MapsTo => (body("|", line, ">"), None),
@@ -659,6 +680,7 @@ fn blob_stmt0(fig: &Figure, b: &Blob) -> String {
         BlobShape::Tall => s.push_str(" shape=tall"),
         BlobShape::Wide => s.push_str(" shape=wide"),
         BlobShape::Bean => s.push_str(" shape=bean"),
+        BlobShape::Circle => s.push_str(" shape=circle"),
     }
     if let Some((w, h)) = b.size {
         s.push_str(&format!(" size={},{}", num(w), num(h)));

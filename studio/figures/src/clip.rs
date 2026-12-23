@@ -257,7 +257,7 @@ pub fn copy_objects(dst: &mut Figure, src: &Figure, objs: &[ObjRef], offset: Pt,
                         Some(Pos::Cell(two(c + offset.x / dst_cell.0), two(r - offset.y / dst_cell.1)))
                     }
                 };
-                new_items.push(Item::Node(Node { name: new.clone(), label: n.label.clone(), pos, color: n.color.clone(), span: Span::default() }));
+                new_items.push(Item::Node(Node { name: new.clone(), label: n.label.clone(), pos, color: n.color.clone(), mark: n.mark, label_place: n.label_place, span: Span::default() }));
                 if root_has(&ObjRef::Node(n.name.clone())) {
                     pairs.push((ObjRef::Node(n.name.clone()), ObjRef::Node(new)));
                 }

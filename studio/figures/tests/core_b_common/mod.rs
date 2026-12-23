@@ -9,7 +9,7 @@ pub fn sp() -> Span {
 }
 
 pub fn node(name: &str, label: &str, pos: Option<Pos>) -> Item {
-    Item::Node(Node { name: name.into(), label: label.into(), pos, color: None, span: sp() })
+    Item::Node(Node { name: name.into(), label: label.into(), pos, color: None, mark: Mark::None, label_place: None, span: sp() })
 }
 
 pub fn arr(from: &str, to: &str, label: Option<&str>) -> Arrow {

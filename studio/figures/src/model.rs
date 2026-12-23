@@ -44,6 +44,8 @@ pub enum Head {
     Equal,
     /// =>
     Double,
+    /// No head: a plain line (`A -> B plain`).
+    Plain,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -79,7 +81,23 @@ pub struct Node {
     pub pos: Option<Pos>,
     #[serde(default)]
     pub color: Option<String>,
+    /// What stands at the node besides its label (`dot`, `ring`).
+    #[serde(default)]
+    pub mark: Mark,
+    /// Which side of its dot the label is on (`label=above`; right when unsaid).
+    #[serde(default)]
+    pub label_place: Option<LabelPlace>,
     pub span: Span,
+}
+
+/// A node's mark: nothing (its label alone, as in a commutative diagram), a dot with the label beside it (a point, a
+/// graph's vertex), or a ring round the label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum Mark {
+    #[default]
+    None,
+    Dot,
+    Ring,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -118,6 +136,8 @@ pub enum BlobShape {
     Tall,
     Wide,
     Bean,
+    /// A true circle (an ellipse when `size` says so), where the others wander as if drawn by hand.
+    Circle,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, Default)]

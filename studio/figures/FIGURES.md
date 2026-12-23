@@ -80,6 +80,8 @@ Options after `TO`, in any order:
 - **label:** `swap` (label on the other side), `iso` (adds `≅`: as the label,
   or, when there is one, on the opposite side of the arrow from it)
 - **line:** `dashed`, `dotted`, `thick`, `color=<palette name>`
+- **no head:** `plain` makes a line of it, with any label, bend or dashes:
+  `A -5-> B plain`. It runs right to a dot, and to a node with no label.
 - **position:** `near-start`, `near-end` (label position)
 
 Palette names are `blue violet teal maroon green ochre grey ink` (her
@@ -99,6 +101,10 @@ spread around it, so two maps-to heads never stack into what looks like `->>`.
   of `G`, `G/K`, `φ(G)` 1.9 × 1.2 cm); `spacing 2.4,1.8` gives more room.
   Fractions are fine: `A at 0.5,1`.
 - `A at (3.2,-1)` with parentheses: absolute centimetres, y up.
+- **Marks:** `A at 1,0 dot` is a point, its label to the right, or where
+  `label=above|below|left|right` says. `A "" at 1,0 dot` has no label.
+  `A at 1,0 ring` draws a ring round the label, every ring in the figure the
+  size of the biggest. Without either a node is its label alone.
 - Nodes without a position are **auto-placed**:
   - If some nodes are placed, the rest go to the nearest free cells by the
     arrows.
@@ -159,7 +165,8 @@ g |-> h ; e |-> e'
 - **Options:**
   - `shaded`: a tint of the blob's colour
   - `color=…`
-  - `shape=round|tall|wide|bean`
+  - `shape=round|tall|wide|bean|circle` (`circle` is exactly round, or an
+    ellipse when `size` says so; the others wander as if drawn by hand)
   - `size=w,h` (cm)
   - `at …`
   - `label=above|below|left|right|inside`

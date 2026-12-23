@@ -410,7 +410,7 @@ fn setup() -> PathBuf {
 // -- hand-made figures (while the parser is not built) -------------------------
 
 fn node(name: &str, label: &str, c: f32, r: f32) -> Item {
-    Item::Node(Node { name: name.into(), label: label.into(), pos: Some(Pos::Cell(c, r)), color: None, span: Span::default() })
+    Item::Node(Node { name: name.into(), label: label.into(), pos: Some(Pos::Cell(c, r)), color: None, mark: Mark::None, label_place: None, span: Span::default() })
 }
 
 fn arrow(from: &str, to: &str, label: Option<&str>, head: Head, line: Line) -> Item {

@@ -606,6 +606,7 @@ struct ArrowOpts {
     iso: bool,
     line: Option<Line>,
     thick: bool,
+    plain: bool,
     color: Option<String>,
     label_pos: LabelPos,
 }
@@ -616,6 +617,8 @@ struct Chain {
     arrows: Vec<ArrowTok>,
     opts: ArrowOpts,
     node_color: Option<String>,
+    node_mark: Option<Mark>,
+    node_place: Option<LabelPlace>,
 }
 
 #[derive(Clone, Debug)]
@@ -904,6 +907,8 @@ impl Phase1 {
         // options
         let mut opts = ArrowOpts::default();
         let mut node_color = None;
+        let mut node_mark = None;
+        let mut node_place = None;
         let is_node = arrows.is_empty();
         while i < cs.len() {
             let c = &cs[i];
@@ -914,6 +919,21 @@ impl Phase1 {
                     match v.as_deref().and_then(color_name) {
                         Some(cn) => node_color = Some(cn),
                         None => self.warn(line, ccol, format!("`{t}`: colours are {}; ignored.", PALETTE.join(" "))),
+                    }
+                    continue;
+                }
+                if matches!(t, "dot" | "ring") {
+                    node_mark = Some(if t == "dot" { Mark::Dot } else { Mark::Ring });
+                    i += 1;
+                    continue;
+                }
+                if let Some(v) = key_value(&cs, &mut i, "label", false) {
+                    match v.as_deref() {
+                        Some("above") => node_place = Some(LabelPlace::Above),
+                        Some("below") => node_place = Some(LabelPlace::Below),
+                        Some("left") => node_place = Some(LabelPlace::Left),
+                        Some("right") => node_place = Some(LabelPlace::Right),
+                        _ => self.warn(line, ccol, format!("`{t}`: a node's label goes above, below, left or right of its dot; ignored.")),
                     }
                     continue;
                 }
@@ -961,7 +981,11 @@ impl Phase1 {
                 }
             }
         }
-        Some(SK::Chain(Chain { terms, arrows, opts, node_color }))
+        if node_place.is_some() && node_mark != Some(Mark::Dot) {
+            self.warn(line, col + 1, "`label=` says which side of a `dot` its label is on; ignored without one.");
+            node_place = None;
+        }
+        Some(SK::Chain(Chain { terms, arrows, opts, node_color, node_mark, node_place }))
     }
 
     /// Reads one option at cs[*i]; false = not an option (nothing consumed).
@@ -980,6 +1004,7 @@ impl Phase1 {
                 "dotted" => o.line = Some(Line::Dotted),
                 "solid" => o.line = Some(Line::Solid),
                 "thick" => o.thick = true,
+                "plain" => o.plain = true,
                 "near-start" => o.label_pos = LabelPos::NearStart,
                 "near-end" => o.label_pos = LabelPos::NearEnd,
                 "middle" => o.label_pos = LabelPos::Middle,
@@ -1112,7 +1137,8 @@ impl Phase1 {
                     Some("tall") => b.shape = BlobShape::Tall,
                     Some("wide") => b.shape = BlobShape::Wide,
                     Some("bean") => b.shape = BlobShape::Bean,
-                    _ => self.warn(line, ccol, format!("`{t}`: shapes are round, tall, wide and bean; ignored.")),
+                    Some("circle") => b.shape = BlobShape::Circle,
+                    _ => self.warn(line, ccol, format!("`{t}`: shapes are round, tall, wide, bean and circle; ignored.")),
                 }
             } else if let Some(v) = key_value(&cs, &mut i, "size", false) {
                 match v.as_deref().and_then(pair) {
@@ -1832,7 +1858,7 @@ const NGON_OPTS: &[&str] = &["axes", "rotation", "labels", "axis", "at", "plain"
 fn is_arrow_option(t: &str) -> bool {
     matches!(
         t,
-        "bend" | "bend-left" | "bend-right" | "loop" | "swap" | "iso" | "dashed" | "dotted" | "thick" | "near-start" | "near-end"
+        "bend" | "bend-left" | "bend-right" | "loop" | "swap" | "iso" | "dashed" | "dotted" | "thick" | "plain" | "near-start" | "near-end"
     )
 }
 
@@ -2459,6 +2485,8 @@ struct Attrs {
     label: Option<(String, usize)>,
     pos: Option<(Pos, usize)>,
     color: Option<String>,
+    mark: Option<Mark>,
+    place: Option<LabelPlace>,
     fixed_label: bool,
     fixed_pos: bool,
 }
@@ -2846,6 +2874,8 @@ fn phase2(p: Phase1) -> (Figure, Vec<Diagnostic>) {
                             a.color = Some(col.clone());
                         }
                     }
+                    a.mark = a.mark.or(c.node_mark);
+                    a.place = a.place.or(c.node_place);
                 }
             }
         }
@@ -2857,6 +2887,8 @@ fn phase2(p: Phase1) -> (Figure, Vec<Diagnostic>) {
             label: a.label.map(|l| l.0).unwrap_or_else(|| default_label(name)),
             pos: a.pos.map(|p| p.0),
             color: a.color,
+            mark: a.mark.unwrap_or_default(),
+            label_place: a.place,
             span,
         }
     };
@@ -2969,7 +3001,7 @@ fn phase2(p: Phase1) -> (Figure, Vec<Diagnostic>) {
                         from,
                         to,
                         label,
-                        head: a.head,
+                        head: if o.plain { Head::Plain } else { a.head },
                         line: o.line.unwrap_or(a.line),
                         bend: o.bend.unwrap_or(0.0),
                         side: if o.swap { LabelSide::Swap } else { LabelSide::Auto },
