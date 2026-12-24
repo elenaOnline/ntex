@@ -5,7 +5,9 @@
 //!         it doesn't exist yet
 //! build   writes <file>.pdf next to it (tectonic, her theme); prints the
 //!         diagnostics; exit 1 on a TeX error (the old PDF is kept). An
-//!         empty figure gets a placeholder PDF ("empty figure — NAME"), exit 0
+//!         empty figure gets a placeholder PDF ("empty figure — NAME"), exit 0.
+//!         A figure with a graph of Powerset's in it keeps the PDF Powerset
+//!         built, and says so, exit 1
 //! check   prints the diagnostics as `file:line:col: severity: message`;
 //!         exit 1 if any is an error
 //! tikz    prints the tikzpicture (`--portable`: with colours and styles
@@ -82,7 +84,10 @@ fn main() -> ExitCode {
             diags.extend(ntex_figures::build::figure_diagnostics(&fig));
             print_diags(path, &diags, verbose);
             let out = path.with_extension("pdf");
-            match ntex_figures::build::build_figure(&fig, &out, &ntex_figures::build::templates_dir()) {
+            let templates = ntex_figures::build::templates_dir();
+            // (a graph of Powerset's in it: `build` keeps the PDF and says why)
+            let built = if ntex_figures::build::has_powerset_graph(&src) { ntex_figures::build::build(path, &templates) } else { ntex_figures::build::build_figure(&fig, &out, &templates) };
+            match built {
                 Ok(b) => {
                     // (the diagnostics are printed above; the empty note isn't one)
                     for w in b.warnings.iter().filter(|w| w.as_str() == ntex_figures::build::EMPTY_NOTE) {

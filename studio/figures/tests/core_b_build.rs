@@ -144,3 +144,40 @@ fn the_pdf_is_exactly_the_scene_bounds_plus_the_border() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A graph Powerset drew into a .fig is comments here: saving the figure in
+/// Neovim (the CLI) or in the window must not write a PDF without it.
+#[test]
+fn a_figure_with_a_powerset_graph_keeps_its_pdf() {
+    let dir = tmp("powerset-graph");
+    let (figp, pdf) = (dir.join("m.fig"), dir.join("m.pdf"));
+    let cli = || {
+        let o = std::process::Command::new(env!("CARGO_BIN_EXE_ntex-fig")).arg("build").arg(&figp).env("NTEX_STUDIO_CONFIG", templates_tex().parent().unwrap().parent().unwrap()).output().unwrap();
+        (o.status.code(), String::from_utf8_lossy(&o.stderr).trim().to_string())
+    };
+    for graph in ["%| graph at (4, 0)\n%|   window 0..4, 0..4\n%|   f(x) = x\n%| end\n", "  %|numberline\n%| end\n"] {
+        let src = format!("A -f-> B\n{graph}");
+        std::fs::write(&figp, &src).unwrap();
+        std::fs::write(&pdf, b"as Powerset drew it").unwrap();
+        assert_eq!(build(&figp, &templates_tex()).err().as_deref(), Some(KEPT_NOTE), "the window");
+        assert_eq!(cli(), (Some(1), format!("{}: {KEPT_NOTE}", figp.display())), "Neovim");
+        assert_eq!(std::fs::read(&pdf).unwrap(), b"as Powerset drew it");
+        assert_eq!(std::fs::read_to_string(&figp).unwrap(), src, "and the file is as it was");
+    }
+    // no PDF yet: ours is drawn, so the notes compile, and dated so that Powerset draws it whole
+    std::fs::remove_file(&pdf).unwrap();
+    let said = build(&figp, &templates_tex()).err().unwrap();
+    assert!(said.contains("everything but the graph"), "{said}");
+    assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"));
+    let at = |p: &std::path::Path| std::fs::metadata(p).unwrap().modified().unwrap();
+    assert!(at(&pdf) < at(&figp), "older than its .fig");
+    // a comment is not a graph, whatever it says: built as ever
+    for plain in ["% graph\nA -f-> B\n", "%| end\nA -f-> B\n", "%| graphs of functions\nA -f-> B\n"] {
+        std::fs::write(&figp, plain).unwrap();
+        std::fs::write(&pdf, b"old").unwrap();
+        build(&figp, &templates_tex()).expect("builds");
+        assert!(std::fs::read(&pdf).unwrap().starts_with(b"%PDF"), "{plain}");
+        assert_eq!(cli().0, Some(0));
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
