@@ -181,7 +181,10 @@ function M.sanitize(name)
   return name
 end
 
---- fig-N, N one more than the highest fig-N in `folder` (.fig or .pdf)
+-- the pictures \includegraphics{figures/NAME} can find without an extension
+local PICTURES = { "pdf", "png", "jpg", "jpeg", "eps" }
+
+--- fig-N, N one more than the highest fig-N in `folder` (.fig or a picture)
 function M.next_name(folder)
   local top = 0
   local fs = vim.uv.fs_scandir(folder)
@@ -191,8 +194,8 @@ function M.next_name(folder)
       if not name then
         break
       end
-      local n = name:match("^fig%-(%d+)%.fig$") or name:match("^fig%-(%d+)%.pdf$")
-      if n then
+      local n, ext = name:match("^fig%-(%d+)%.(%a+)$")
+      if n and (ext == "fig" or vim.tbl_contains(PICTURES, ext)) then
         top = math.max(top, tonumber(n))
       end
     end
@@ -202,12 +205,39 @@ end
 
 M.NEW_TIMEOUT_MS = 5000
 
+--- the picture already called figures/NAME, when no .fig draws it (a plot from
+--- another program): a new NAME.fig would build over it, or change which
+--- picture \includegraphics{figures/NAME} finds. nil if the name is free.
+function M.finished_picture(fig)
+  if exists(fig) then
+    return nil
+  end
+  for _, ext in ipairs(PICTURES) do
+    local p = fig:gsub("%.fig$", "." .. ext)
+    if exists(p) then
+      return p
+    end
+  end
+end
+
 --- create figures/NAME.fig, unless it is there: `ntex-fig new FIG` (the
 --- starting file the CLI ships) when ntex-fig is installed, else M.template_for(fig).
---- Synchronous: the file exists when this returns true.
+--- Synchronous: the file exists when this returns true. A finished picture of
+--- that name is left alone, and this returns false.
 function M.ensure_file(fig)
   if exists(fig) then
     return true
+  end
+  local picture = M.finished_picture(fig)
+  if picture then
+    say(
+      ("Ntex Figures: %s is a finished picture, with no %s to open. For a new figure, pick another name"):format(
+        vim.fs.basename(picture),
+        vim.fs.basename(fig)
+      ),
+      vim.log.levels.WARN
+    )
+    return false
   end
   vim.fn.mkdir(vim.fs.dirname(fig), "p")
   local bin = M.fig_bin()
