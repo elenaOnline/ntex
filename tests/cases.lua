@@ -949,10 +949,14 @@ local function system(T)
         refused[#refused + 1] = name
       end
     end
-    return { refused = refused, nleqslant = cmd.nleqslant, lneq = cmd.lneq, backepsilon = cmd.backepsilon }
+    return { refused = refused, nleqslant = cmd.nleqslant, lneq = cmd.lneq, backepsilon = cmd.backepsilon,
+      coloneq = cmd.coloneq, eqcolon = cmd.eqcolon, Coloneq = cmd.Coloneq }
   ]])
   T.ok("     Markdown conceal: \\nleqslant is " .. signs.nleqslant .. ", not \\lneq's " .. signs.lneq,
     signs.nleqslant == "⩽̸" and signs.nleqslant ~= signs.lneq and signs.backepsilon == "϶")
+  -- newtxmath (ntex-base.sty) defines both; \Coloneq keeps its minus
+  T.ok("     Markdown conceal: \\coloneq is " .. signs.coloneq .. ", \\eqcolon is " .. signs.eqcolon,
+    signs.coloneq == "≔" and signs.eqcolon == "≕" and signs.Coloneq == "::-")
   T.ok("     Neovim accepts every sign in the table", #signs.refused == 0, vim.inspect(signs.refused))
 
   io.write("\n-- texlab completion through blink.cmp\n")
