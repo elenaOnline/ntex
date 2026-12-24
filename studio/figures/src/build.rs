@@ -2,7 +2,8 @@
 //!
 //! The document is compiled in a fresh temp dir; the PDF is then copied next
 //! to the target as `.<name>.pdf.part` and renamed over it, so a reader never
-//! sees half a file and a failed build never replaces a good PDF.
+//! sees half a file and a failed build never replaces a good PDF. A picture
+//! another program made (a plot) is copied beside it first, as NAME-before.pdf.
 use crate::model::*;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -207,6 +208,12 @@ fn compile_with(program: &Path, tex: &str, out_pdf: &Path, templates_tex: &Path,
         let name = out_pdf.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "figure.pdf".into());
         let part = dir.join(format!(".{name}.part-{}", std::process::id()));
         std::fs::copy(&pdf, &part).map_err(|e| format!("can't write {}: {e}", part.display()))?;
+        if is_anothers(out_pdf) {
+            keep_anothers(out_pdf).map_err(|e| {
+                let _ = std::fs::remove_file(&part);
+                format!("{name} wasn't drawn here, and no copy of it could be kept, so it was left as it is: {e}")
+            })?;
+        }
         std::fs::rename(&part, out_pdf).map_err(|e| {
             let _ = std::fs::remove_file(&part);
             format!("can't write {}: {e}", out_pdf.display())
@@ -215,6 +222,51 @@ fn compile_with(program: &Path, tex: &str, out_pdf: &Path, templates_tex: &Path,
     })();
     let _ = std::fs::remove_dir_all(&work);
     res
+}
+
+/// How every PDF from tectonic starts (xdvipdfmx's own second line); a plot
+/// from another program has another one. A paper tectonic typeset starts the
+/// same, so it counts as ours.
+const TECTONIC_PDF: &[u8] = b"%PDF-1.5\n%\xe4\xf0\xed\xf8";
+
+/// Is there a file at `pdf` that no figure build made?
+pub fn is_anothers(pdf: &Path) -> bool {
+    use std::io::Read;
+    if std::fs::metadata(pdf).is_err() {
+        return false;
+    }
+    let mut start = vec![];
+    let read = std::fs::File::open(pdf).and_then(|f| f.take(64).read_to_end(&mut start));
+    // the version digit is tectonic's to change: the line after it is what tells
+    let line = |b: &[u8]| b.iter().position(|c| *c == b'\n').map(|i| b[i..].to_vec()).unwrap_or_default();
+    read.is_err() || !start.starts_with(b"%PDF-") || !line(&start).starts_with(&line(TECTONIC_PDF))
+}
+
+/// Copy another program's NAME.pdf to NAME-before.pdf (-before-2, … when that
+/// is taken by something else), or find the copy already there. Never writes
+/// over a file, and nothing removes the copy.
+pub fn keep_anothers(pdf: &Path) -> Result<PathBuf, String> {
+    let bytes = std::fs::read(pdf).map_err(|e| e.to_string())?;
+    let stem = pdf.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "figure".into());
+    for n in 1..100 {
+        let copy = pdf.with_file_name(if n == 1 { format!("{stem}-before.pdf") } else { format!("{stem}-before-{n}.pdf") });
+        use std::io::Write;
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&copy) {
+            Ok(mut f) => {
+                return f.write_all(&bytes).and_then(|_| f.sync_all()).map(|_| copy.clone()).map_err(|e| {
+                    let _ = std::fs::remove_file(&copy);
+                    e.to_string()
+                });
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                if std::fs::read(&copy).is_ok_and(|there| there == bytes) {
+                    return Ok(copy);
+                }
+            }
+            Err(e) => return Err(e.to_string()),
+        }
+    }
+    Err("there are 99 copies already".into())
 }
 
 fn tectonic_path() -> PathBuf {
