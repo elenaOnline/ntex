@@ -146,6 +146,8 @@ struct Named {
     names: HashMap<ObjRef, String>,
     /// (tikz name, centre, box) for clipping lookups
     boxes: Vec<(String, Pt, Rect)>,
+    /// the nodes that print nothing: a plain line runs right to their place
+    bare: Vec<String>,
 }
 
 fn named_nodes(scene: &Scene) -> Named {
@@ -157,11 +159,22 @@ fn named_nodes(scene: &Scene) -> Named {
             _ => None,
         })
         .collect();
+    // a dot's label stands beside it, and a ring is wider than its label: arrows go to the dot and the ring, not to the label
+    let marked: std::collections::HashSet<&ObjRef> = scene
+        .draws
+        .iter()
+        .filter_map(|d| match d {
+            Draw::Dot { obj, .. } | Draw::Path { obj, .. } if matches!(obj, ObjRef::Node(_)) => Some(obj),
+            _ => None,
+        })
+        .collect();
+    let dots: std::collections::HashSet<&ObjRef> = scene.draws.iter().filter_map(|d| if let Draw::Dot { obj, .. } = d { Some(obj) } else { None }).collect();
     let mut names = HashMap::new();
     let mut boxes = vec![];
+    let mut bare = vec![];
     let (mut ni, mut vi) = (0, 0);
     for (obj, at, r) in &scene.anchors {
-        if !labelled.contains(obj) || names.contains_key(obj) {
+        if !labelled.contains(obj) || names.contains_key(obj) || (matches!(obj, ObjRef::Node(_)) && dots.contains(obj)) {
             continue;
         }
         let nm = match obj {
@@ -175,17 +188,23 @@ fn named_nodes(scene: &Scene) -> Named {
             }
         };
         names.insert(obj.clone(), nm.clone());
+        if marked.contains(obj) {
+            continue;
+        }
+        if crate::layout::is_bare(&scene.draws, obj) {
+            bare.push(nm.clone());
+        }
         boxes.push((nm, *at, r.clone()));
     }
-    Named { names, boxes }
+    Named { names, boxes, bare }
 }
 
-fn attach(named: &Named, q: Pt) -> Option<String> {
+fn attach(named: &Named, q: Pt, plain: bool) -> Option<String> {
     let e = 0.03;
     named
         .boxes
         .iter()
-        .filter(|(_, _, r)| q.x >= r.min.x - e && q.x <= r.max.x + e && q.y >= r.min.y - e && q.y <= r.max.y + e)
+        .filter(|(n, _, r)| !(plain && named.bare.contains(n)) && q.x >= r.min.x - e && q.x <= r.max.x + e && q.y >= r.min.y - e && q.y <= r.max.y + e)
         .min_by(|a, b| {
             let da = (a.1.x - q.x).powi(2) + (a.1.y - q.y).powi(2);
             let db = (b.1.x - q.x).powi(2) + (b.1.y - q.y).powi(2);
@@ -296,6 +315,7 @@ pub fn picture(fig: &Figure, scene: &Scene) -> String {
                     continue;
                 }
                 let keys = tip_keys(*start_tip, *end_tip, s.double);
+                let plain = keys == "dash" && matches!(obj, ObjRef::Arrow(_));
                 let mut opts = format!("commutative diagrams/.cd, every arrow, every label, {keys}, /tikz/.cd");
                 if s.color != "ink" {
                     let _ = write!(opts, ", ntex {}", s.color);
@@ -304,12 +324,15 @@ pub fn picture(fig: &Figure, scene: &Scene) -> String {
                     let _ = write!(opts, ", line width={}pt", num(s.width));
                 }
                 opts.push_str(line_key(s.line));
-                let start_ref = if matches!(obj, ObjRef::Arrow(_) | ObjRef::CayleyEdge(..)) { attach(&named, *start).unwrap_or_else(|| pt(*start)) } else { pt(*start) };
+                if plain && s.line == Line::Solid {
+                    opts.push_str(", line cap=round"); // two sides meet in a corner
+                }
+                let start_ref = if matches!(obj, ObjRef::Arrow(_) | ObjRef::CayleyEdge(..)) { attach(&named, *start, plain).unwrap_or_else(|| pt(*start)) } else { pt(*start) };
                 let end = match segs.last() {
                     Some(Seg::Line(e)) | Some(Seg::Cubic(_, _, e)) => *e,
                     None => *start,
                 };
-                let end_ref = if matches!(obj, ObjRef::Arrow(_) | ObjRef::CayleyEdge(..)) { attach(&named, end) } else { None };
+                let end_ref = if matches!(obj, ObjRef::Arrow(_) | ObjRef::CayleyEdge(..)) { attach(&named, end, plain) } else { None };
                 // (FIG-POLISH) a straight arrow drawn beside another one
                 // between the same nodes: tikz-cd's way, a canvas shift
                 if let (Some(sr), Some(er), [Seg::Line(_)]) = (&start_ref_name(&named, &start_ref), &start_ref_name(&named, &end_ref.clone().unwrap_or_default()), segs.as_slice()) {
@@ -355,7 +378,7 @@ pub fn picture(fig: &Figure, scene: &Scene) -> String {
                 let _ = writeln!(o, "  \\fill[{}] {} circle[radius={}pt];", color_name(color), pt(*at), num(r / crate::layout::PT));
             }
             Draw::Label { obj, at, latex, color, size, math } => {
-                if named.names.contains_key(obj) || matches!(obj, ObjRef::Arrow(_)) {
+                if named.names.contains_key(obj) || matches!(obj, ObjRef::Arrow(_)) || (latex.is_empty() && matches!(obj, ObjRef::Node(_))) {
                     continue;
                 }
                 let f = font(*size, base);

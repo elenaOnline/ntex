@@ -433,7 +433,7 @@ pub fn paint_draw(d: &Draw, xf: &Xf, look: &Look, window: &mut Window, cx: &mut 
                             paint_tip(Head::To, end, fwd_end, w, len, colour, window);
                             start_deco = start_deco.or(Some(*h));
                         }
-                        Head::Equal => {}
+                        Head::Equal | Head::Plain => {}
                     }
                 }
                 if let Some(h) = start_tip
@@ -549,7 +549,7 @@ fn paint_tip(head: Head, at: Point<Pixels>, d: (f32, f32), w: Pixels, len: Pixel
                 window.paint_path(path, colour);
             }
         }
-        Head::Equal => {}
+        Head::Equal | Head::Plain => {}
     }
 }
 

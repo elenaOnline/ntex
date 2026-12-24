@@ -391,8 +391,8 @@ impl FigureView {
             };
             let shaded = tri(self, "shaded", "Shaded", blobs.iter().map(|b| b.shaded).collect(), cx, |b, on| b.shaded = on);
             out.push(row(t, "", shaded).into_any_element());
-            let shapes = ["round", "tall", "wide", "bean"];
-            let alls = [BlobShape::Round, BlobShape::Tall, BlobShape::Wide, BlobShape::Bean];
+            let shapes = ["round", "tall", "wide", "bean", "circle"];
+            let alls = [BlobShape::Round, BlobShape::Tall, BlobShape::Wide, BlobShape::Bean, BlobShape::Circle];
             let cur = shared(blobs.iter().map(|b| b.shape)).and_then(|s| alls.iter().position(|x| *x == s));
             let go = self.on2(cx, move |v, k, cx| {
                 v.edit_many("shape", cx, |it| {

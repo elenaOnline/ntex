@@ -29,6 +29,9 @@ const LABEL_SEP: f32 = 2.3;
 /// Element dots: radius (cm) and the gap an arrow leaves before one.
 pub const DOT_R: f32 = 1.6 * PT;
 const DOT_GAP: f32 = 1.8 * PT;
+/// A ringed node's least radius, and the room between its label and the ring.
+const RING_R: f32 = 0.24;
+const RING_GAP: f32 = 0.05;
 /// Labelled Cayley vertices: `inner sep` in pt.
 pub const VERTEX_SEP: f32 = 2.2;
 pub const VERTEX_DOT_R: f32 = 1.5 * PT;
@@ -507,6 +510,21 @@ fn arc_segs(c: Pt, r: f32, a0: f32, a1: f32) -> (Pt, Vec<Seg>) {
     (start, segs)
 }
 
+/// The ends of a circle's or an ellipse's two axes, which `outline` rounds.
+fn axis_ends(c: Pt, a: f32, bb: f32) -> Vec<Pt> {
+    vec![p(c.x + a, c.y), p(c.x, c.y + bb), p(c.x - a, c.y), p(c.x, c.y - bb)]
+}
+/// A blob's outline through its points: drawn by hand, or (a circle) exactly round.
+fn outline(shape: BlobShape, pts: &[Pt]) -> (Pt, Vec<Seg>) {
+    if shape != BlobShape::Circle {
+        return smooth_closed(pts);
+    }
+    let k = 0.552_284_8;
+    let c = mul(add(pts[0], pts[2]), 0.5);
+    let segs = (0..4).map(|i| (pts[i], pts[(i + 1) % 4])).map(|(q, r)| Seg::Cubic(add(q, mul(sub(r, c), k)), add(r, mul(sub(q, c), k)), r)).collect();
+    (pts[0], segs)
+}
+
 /// Closed Catmull–Rom spline through `pts` as cubic segments.
 fn smooth_closed(pts: &[Pt]) -> (Pt, Vec<Seg>) {
     let n = pts.len();
@@ -700,6 +718,10 @@ pub fn layout(fig: &Figure) -> Scene {
                 if m.color.is_none() {
                     m.color = n.color.clone();
                 }
+                if m.mark == Mark::None {
+                    m.mark = n.mark;
+                }
+                m.label_place = m.label_place.or(n.label_place);
             }
         }
     }
@@ -709,7 +731,7 @@ pub fn layout(fig: &Figure) -> Scene {
             for nm in [&a.from, &a.to] {
                 if !seen.contains(nm) && !other_names.contains(nm) && !nm.is_empty() {
                     seen.insert(nm.clone());
-                    nodes.push(Node { name: nm.clone(), label: nm.clone(), pos: None, color: None, span: a.span });
+                    nodes.push(Node { name: nm.clone(), label: nm.clone(), pos: None, color: None, mark: Mark::None, label_place: None, span: a.span });
                 }
             }
         }
@@ -724,9 +746,10 @@ pub fn layout(fig: &Figure) -> Scene {
     // 5. arrows (several straight arrows into one dot arrive spread around it)
     let arrivals = arrival_angles(&b, fig);
     let shifts = parallel_shifts(fig);
+    let loops = loop_sides(&b, fig, &nodes);
     for (i, it) in fig.items.iter().enumerate() {
         if let Item::Arrow(a) = it {
-            route_arrow(&mut b, i, a, arrivals.get(&i).copied(), shifts.get(&i).copied().unwrap_or(0.0));
+            route_arrow(&mut b, i, a, arrivals.get(&i).copied(), shifts.get(&i).copied().unwrap_or(0.0), loops.get(&i).copied().unwrap_or(90.0));
         }
     }
 
@@ -834,9 +857,45 @@ fn layout_nodes(b: &mut B, nodes: &[Node]) {
             }
         }
     }
+    // every ring is as big as the biggest label needs, so a graph's vertices match
+    let ring = nodes.iter().filter(|n| n.mark == Mark::Ring).map(|n| label_half(&n.label, b.size, true, 0.0)).map(|(w, h)| (w * w + h * h).sqrt() + RING_GAP).fold(RING_R, f32::max);
     for (i, n) in nodes.iter().enumerate() {
         let at = pos[i].unwrap_or(p(0.0, 0.0));
         let color = palette(&n.color, "ink");
+        let obj = ObjRef::Node(n.name.clone());
+        if n.mark == Mark::Dot {
+            // a point: the dot at the node's place, its label beside it (as an element's is)
+            b.draws.push(Draw::Dot { obj: obj.clone(), at, r: DOT_R, color: color.clone() });
+            let (hw, hh) = label_half(&n.label, b.size, true, 0.0);
+            let off = DOT_R + 0.1;
+            let lc = match n.label_place.unwrap_or(LabelPlace::Right) {
+                _ if n.label.is_empty() => at,
+                LabelPlace::Above => p(at.x, at.y + off + hh),
+                LabelPlace::Below => p(at.x, at.y - off - hh),
+                LabelPlace::Left => p(at.x - off - hw, at.y),
+                LabelPlace::Right | LabelPlace::Inside => p(at.x + off + hw, at.y),
+            };
+            let mut r = rect_at(at, DOT_R, DOT_R);
+            if !n.label.is_empty() {
+                let l = b.label(obj.clone(), lc, &n.label, &color, b.size, true);
+                r = Rect { min: p(r.min.x.min(l.min.x), r.min.y.min(l.min.y)), max: p(r.max.x.max(l.max.x), r.max.y.max(l.max.y)) };
+            } else {
+                b.draws.push(Draw::Label { obj: obj.clone(), at, latex: String::new(), color, size: b.size, math: true });
+            }
+            b.grow(&r);
+            b.anchors.push((obj.clone(), at, r));
+            b.targets.insert(n.name.clone(), Target { obj, at, shape: Shape::Dot(DOT_R + DOT_GAP) });
+            continue;
+        }
+        if n.mark == Mark::Ring {
+            let (s, segs) = outline(BlobShape::Circle, &axis_ends(at, ring, ring));
+            let poly = flatten(s, &segs);
+            b.path(obj.clone(), s, segs, true, Some(Stroke { color: color.clone(), width: 0.4, line: Line::Solid, double: false }), None, (None, None));
+            b.draws.push(Draw::Label { obj: obj.clone(), at, latex: n.label.clone(), color, size: b.size, math: true });
+            b.anchors.push((obj.clone(), at, rect_at(at, ring, ring)));
+            b.targets.insert(n.name.clone(), Target { obj, at, shape: Shape::Curve(poly) });
+            continue;
+        }
         let bx = node_box(&n.label, b.size);
         let r = rect_shift(&bx, at);
         b.grow(&r);
@@ -1085,6 +1144,7 @@ struct BlobLocal {
     a: f32,
     bb: f32,
     curve: Vec<Pt>, // jittered control points, relative to the centre
+    shape: BlobShape,
     /// element name → (dot position relative to the centre, label on the left?)
     elems: Vec<(Element, Pt, bool)>,
     /// child name → offset of its centre
@@ -1093,6 +1153,9 @@ struct BlobLocal {
 }
 
 fn blob_points(name: &str, shape: BlobShape, a: f32, bb: f32) -> Vec<Pt> {
+    if shape == BlobShape::Circle {
+        return axis_ends(p(0.0, 0.0), a, bb);
+    }
     let mut rng = Rng(seed_of(name));
     let n = 6 + (rng.next() * 3.0).floor().min(2.0) as usize;
     let off = rng.range(0.0, 360.0);
@@ -1113,6 +1176,7 @@ fn blob_points(name: &str, shape: BlobShape, a: f32, bb: f32) -> Vec<Pt> {
 
 fn blob_size_aspect(shape: BlobShape, a: f32, bb: f32) -> (f32, f32) {
     match shape {
+        BlobShape::Circle => (a.max(bb), a.max(bb)),
         BlobShape::Round => {
             let m = a.max(bb / 1.1);
             (m.max(a), (m * 1.1).max(bb))
@@ -1200,13 +1264,13 @@ fn layout_blob_local(b: &B, name: &str, blobs: &[&Blob], out_labels_left: &HashS
             let kl = &memo[kn];
             let ka = kids.iter().find(|k| &k.name == kn).map(|k| k.angle).unwrap_or(0.0);
             let curve: Vec<Pt> = kl.curve.iter().map(|q| rot(*q, ka)).collect();
-            let (s, segs) = smooth_closed(&curve);
+            let (s, segs) = outline(kl.shape, &curve);
             for q in flatten(s, &segs).iter().step_by(4) {
                 must.push(add(*q, *off));
             }
         }
         for _ in 0..40 {
-            let (s, segs) = smooth_closed(&blob_points(name, bl.shape, a, bb));
+            let (s, segs) = outline(bl.shape, &blob_points(name, bl.shape, a, bb));
             let poly = flatten(s, &segs);
             if must.iter().all(|q| point_in_poly(*q, &poly) && dist_to_poly(*q, &poly, true) > 0.09) {
                 break;
@@ -1216,7 +1280,7 @@ fn layout_blob_local(b: &B, name: &str, blobs: &[&Blob], out_labels_left: &HashS
         }
         (a, bb, false)
     };
-    memo.insert(name.to_string(), BlobLocal { a, bb, curve: blob_points(name, bl.shape, a, bb), elems, kids: kid_offsets, fixed });
+    memo.insert(name.to_string(), BlobLocal { a, bb, curve: blob_points(name, bl.shape, a, bb), shape: bl.shape, elems, kids: kid_offsets, fixed });
 }
 
 fn layout_blobs(b: &mut B) {
@@ -1328,7 +1392,7 @@ fn turned_half(l: &BlobLocal, deg: f32) -> (f32, f32) {
         return (l.a, l.bb);
     }
     let pts: Vec<Pt> = l.curve.iter().map(|q| rot(*q, deg)).collect();
-    let (s, segs) = smooth_closed(&pts);
+    let (s, segs) = outline(l.shape, &pts);
     let poly = flatten(s, &segs);
     let hx = poly.iter().map(|q| q.x.abs()).fold(0.0, f32::max);
     let hy = poly.iter().map(|q| q.y.abs()).fold(0.0, f32::max);
@@ -1343,7 +1407,7 @@ fn emit_blob(b: &mut B, bl: &Blob, centre: Pt, memo: &HashMap<String, BlobLocal>
     let own = if bl.angle.is_finite() { bl.angle } else { 0.0 };
     let turn = inherited + own;
     let pts: Vec<Pt> = l.curve.iter().map(|q| add(rot(*q, turn), centre)).collect();
-    let (s, segs) = smooth_closed(&pts);
+    let (s, segs) = outline(l.shape, &pts);
     let poly = flatten(s, &segs);
     let color = palette(&bl.color, "ink");
     let fill = if bl.shaded {
@@ -2144,7 +2208,7 @@ fn layout_cayleys(b: &mut B) {
             let color = st.and_then(|x| x.color.as_deref()).unwrap_or(GEN_COLORS[e.generator % GEN_COLORS.len()]);
             let inv = e.directed && st.is_some_and(|x| x.inverse);
             let (from, to, bend) = if inv { (e.to, e.from, -e.bend) } else { (e.from, e.to, e.bend) };
-            let (start, segs) = route(&targets[from], &targets[to], bend, false);
+            let (start, segs) = route(&targets[from], &targets[to], bend, false, 90.0);
             // edges go under the labels: put them before the vertex draws
             let d = Draw::Path {
                 obj: ObjRef::CayleyEdge(c.name.clone(), ei),
@@ -2197,13 +2261,14 @@ fn layout_cayleys(b: &mut B) {
 /// Route a curve from `a` to `b`: straight when bend = 0, a TikZ-style bend
 /// (out = direction − bend … looseness 1), or a loop. Endpoints are clipped
 /// to the objects exactly as TikZ clips a path toward its control points.
-fn route(a: &Target, bt: &Target, bend: f32, is_loop: bool) -> (Pt, Vec<Seg>) {
+fn route(a: &Target, bt: &Target, bend: f32, is_loop: bool, loop_at: f32) -> (Pt, Vec<Seg>) {
     if is_loop || (a.obj == bt.obj && len(sub(a.at, bt.at)) < 1e-4) {
-        // a loop above the object
-        let (o, i) = (dir(118.0), dir(62.0));
+        // a loop above the object (`loop_at` 90), or on another side of a point
+        // (a line's loop, which starts and ends in the dot itself, opens wider)
+        let (turn, k) = if matches!(a.shape, Shape::Dot(0.0)) { (42.0, 1.1) } else { (28.0, 0.85) };
+        let (o, i) = (dir(loop_at + turn), dir(loop_at - turn));
         let s0 = clip(a, add(a.at, o));
         let e0 = clip(a, add(a.at, i));
-        let k = 0.85;
         let c1 = add(s0, mul(o, k));
         let c2 = add(e0, mul(i, k));
         let s = clip(a, c1);
@@ -2257,7 +2322,7 @@ fn head_tips(h: Head) -> (Option<Head>, Option<Head>) {
         Head::Hook => (Some(Head::Hook), Some(Head::To)),
         Head::MapsTo => (Some(Head::MapsTo), Some(Head::To)),
         Head::Both => (Some(Head::To), Some(Head::To)),
-        Head::Equal => (None, None),
+        Head::Equal | Head::Plain => (None, None),
     }
 }
 
@@ -2269,7 +2334,8 @@ fn arrival_angles(b: &B, fig: &Figure) -> HashMap<usize, f32> {
     let mut by_end: BTreeMap<String, Vec<(usize, f32)>> = BTreeMap::new();
     for (i, it) in fig.items.iter().enumerate() {
         let Item::Arrow(a) = it else { continue };
-        if a.is_loop || a.bend != 0.0 || a.from == a.to {
+        // (a plain line has no head to stack, and goes straight to its vertex)
+        if a.is_loop || a.bend != 0.0 || a.from == a.to || a.head == Head::Plain {
             continue;
         }
         let (Some(ta), Some(tb)) = (b.targets.get(&a.from), b.targets.get(&a.to)) else { continue };
@@ -2310,6 +2376,9 @@ fn arrival_angles(b: &B, fig: &Figure) -> HashMap<usize, f32> {
     out
 }
 
+/// How far apart arrows between the same two objects stand (cm).
+const PARALLEL_GAP: f32 = 0.22;
+
 /// (FIG-POLISH) Straight arrows between the same two objects (`A -> B` and
 /// `B -> A`) would lie on one line and read as one two-headed arrow. Draw
 /// them side by side, as tikz-cd's `shift left` does: a signed offset (cm)
@@ -2325,7 +2394,6 @@ fn parallel_shifts(fig: &Figure) -> HashMap<usize, f32> {
             pairs.entry(key).or_default().push(i);
         }
     }
-    const GAP: f32 = 0.22;
     let mut out = HashMap::new();
     for (_, v) in pairs {
         if v.len() < 2 {
@@ -2333,16 +2401,58 @@ fn parallel_shifts(fig: &Figure) -> HashMap<usize, f32> {
         }
         let m = v.len() as f32;
         for (k, i) in v.into_iter().enumerate() {
-            out.insert(i, ((m - 1.0) / 2.0 - k as f32) * GAP);
+            out.insert(i, ((m - 1.0) / 2.0 - k as f32) * PARALLEL_GAP);
         }
     }
     out
 }
 
-fn route_arrow(b: &mut B, idx: usize, a: &Arrow, arrive: Option<f32>, shift: f32) {
-    let (Some(ta), Some(tb)) = (b.targets.get(&a.from).cloned(), b.targets.get(&a.to).cloned()) else {
+/// A node with neither a label nor a mark: it prints nothing.
+pub(crate) fn is_bare(draws: &[Draw], obj: &ObjRef) -> bool {
+    matches!(obj, ObjRef::Node(_)) && draws.iter().filter(|d| match d { Draw::Label { obj: o, latex, .. } => o == obj && !latex.is_empty(), Draw::Dot { obj: o, .. } | Draw::Path { obj: o, .. } => o == obj }).count() == 0
+}
+
+/// A loop stands above its object. At a dot whose name is there, it takes whichever other side is
+/// clearest of the dot's lines.
+fn loop_sides(b: &B, fig: &Figure, nodes: &[Node]) -> HashMap<usize, f32> {
+    let mut out = HashMap::new();
+    for (i, it) in fig.items.iter().enumerate() {
+        let Item::Arrow(a) = it else { continue };
+        if a.from != a.to || !nodes.iter().any(|n| n.name == a.from && n.mark == Mark::Dot && n.label_place == Some(LabelPlace::Above) && !n.label.is_empty()) {
+            continue;
+        }
+        let Some(at) = b.targets.get(&a.from).map(|t| t.at) else { continue };
+        let lines: Vec<f32> = fig.items.iter().filter_map(|it| {
+            let Item::Arrow(o) = it else { return None };
+            let (far, bend) = if o.from == o.to { return None } else if o.from == a.from { (&o.to, o.bend) } else if o.to == a.from { (&o.from, -o.bend) } else { return None };
+            let d = sub(b.targets.get(far)?.at, at);
+            (len(d) > 1e-4).then(|| angle(d) + bend)
+        }).collect();
+        let clear = |side: f32| lines.iter().map(|l| ((l - side + 540.0).rem_euclid(360.0) - 180.0).abs()).fold(180.0, f32::min);
+        let side = [-90.0, 0.0, 180.0].into_iter().fold(-90.0, |best, side| if clear(side) > clear(best) + 1.0 { side } else { best });
+        out.insert(i, side);
+    }
+    out
+}
+
+fn route_arrow(b: &mut B, idx: usize, a: &Arrow, arrive: Option<f32>, shift: f32, loop_at: f32) {
+    let (Some(mut ta), Some(mut tb)) = (b.targets.get(&a.from).cloned(), b.targets.get(&a.to).cloned()) else {
         return;
     };
+    let (mut bend, mut shift) = (a.bend, shift);
+    if a.head == Head::Plain {
+        // a line runs right to a dot, and to a node with nothing at it: lines meet there, with no gap
+        for t in [&mut ta, &mut tb] {
+            if matches!(t.shape, Shape::Dot(_)) || is_bare(&b.draws, &t.obj) {
+                t.shape = Shape::Dot(0.0);
+            }
+        }
+        // two lines between the same points bow apart, so each still meets both
+        if shift != 0.0 && [&ta, &tb].iter().any(|t| matches!(t.shape, Shape::Dot(_))) {
+            bend = shift / PARALLEL_GAP * if a.from <= a.to { 44.0 } else { -44.0 };
+            shift = 0.0;
+        }
+    }
     let blobish = |t: &Target| matches!(t.obj, ObjRef::Blob(_) | ObjRef::NGon(_));
     let (start, segs) = if blobish(&ta) && blobish(&tb) && ta.obj != tb.obj && !a.is_loop {
         // blob to blob: a big arc over the top, from upper right to upper left
@@ -2371,13 +2481,13 @@ fn route_arrow(b: &mut B, idx: usize, a: &Arrow, arrive: Option<f32>, shift: f32
         if let Shape::Curve(pts) = &mut tb2.shape {
             pts.iter_mut().for_each(|q| *q = add(*q, nrm));
         }
-        route(&ta2, &tb2, 0.0, false)
+        route(&ta2, &tb2, 0.0, false, 90.0)
     } else if let (Some(beta), Shape::Dot(r)) = (arrive, &tb.shape) {
         // a touch further out than a lone arrow, so the heads stand apart
         let e = add(tb.at, mul(dir(beta), *r + 0.04));
         (clip(&ta, e), vec![Seg::Line(e)])
     } else {
-        route(&ta, &tb, a.bend, a.is_loop)
+        route(&ta, &tb, bend, a.is_loop, loop_at)
     };
     let color = palette(&a.color, "ink");
     let width = if a.thick { 0.8 } else { 0.4 };

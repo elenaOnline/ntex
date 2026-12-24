@@ -74,10 +74,11 @@ fn head_glyph(h: Head) -> &'static str {
         Head::Double => "⇒",
         Head::Equal => "=",
         Head::Both => "↔",
+        Head::Plain => "—",
     }
 }
 
-const HEADS: [Head; 8] = [Head::To, Head::TwoHeads, Head::Tail, Head::Hook, Head::MapsTo, Head::Double, Head::Equal, Head::Both];
+const HEADS: [Head; 9] = [Head::To, Head::TwoHeads, Head::Tail, Head::Hook, Head::MapsTo, Head::Double, Head::Equal, Head::Both, Head::Plain];
 
 /// The axis codes an n-gon offers, with their names ("1", "1.5").
 fn axis_codes(n: u32) -> Vec<(u32, String)> {
@@ -1339,12 +1340,12 @@ impl FigureView {
         out.push(row(t, "", shaded).into_any_element());
         let colours = self.colours(t, cx);
         out.push(stack(t, "Colour", colours).into_any_element());
-        let shapes = ["round", "tall", "wide", "bean"];
-        let curs = [BlobShape::Round, BlobShape::Tall, BlobShape::Wide, BlobShape::Bean].iter().position(|s| *s == b.shape);
+        let shapes = ["round", "tall", "wide", "bean", "circle"];
+        let curs = [BlobShape::Round, BlobShape::Tall, BlobShape::Wide, BlobShape::Bean, BlobShape::Circle].iter().position(|s| *s == b.shape);
         let bsh = b.clone();
         let go = self.on2(cx, move |v, k, cx| {
             let mut b = bsh.clone();
-            b.shape = [BlobShape::Round, BlobShape::Tall, BlobShape::Wide, BlobShape::Bean][k];
+            b.shape = [BlobShape::Round, BlobShape::Tall, BlobShape::Wide, BlobShape::Bean, BlobShape::Circle][k];
             v.set_item(i, Item::Blob(b), "shape", None, vec![], cx);
         });
         out.push(row(t, "Shape", choice(t, "panel.shape", &shapes, curs, &self.ui_bounds, go)).into_any_element());

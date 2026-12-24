@@ -239,6 +239,7 @@ fn head_name(h: Head) -> &'static str {
         Head::Both => "Both",
         Head::Equal => "Equal",
         Head::Double => "Double",
+        Head::Plain => "Plain",
     }
 }
 

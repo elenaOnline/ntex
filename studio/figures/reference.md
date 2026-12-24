@@ -15,7 +15,7 @@ B <-f- A         A <-> B           A = B       g |-> h   (or ↦)
 
 - **Shape:** `bend`, `bend-left`, `bend-right`, `bend=40`, `loop`
 - **Label:** `swap`, `iso`, `near-start`, `near-end`, `middle`
-- **Line:** `dashed`, `dotted`, `thick`, `color=…`
+- **Line:** `dashed`, `dotted`, `thick`, `color=…`, `plain` (no head: `A -5-> B plain`, or `A -- B`)
 
 Colours: `blue violet teal maroon green ochre grey ink`.
 
@@ -23,6 +23,9 @@ Colours: `blue violet teal maroon green ochre grey ink`.
 
 - `A at 1,0` puts A in a cell (column, row; rows go down).
 - `A at (3.2,-1)` is in centimetres, with y going up.
+- `A "" at 1,0 dot` is a point; with a label, `v at 1,0 dot label=above` puts it
+  above, below, left or right (right unless said). `v at 1,0 ring` draws a ring
+  round the label.
 - With no position, things are placed for you (a triangle, a square, a chain,
   a fan).
 - Globals: `spacing 2.8,2`, `scale 1.2`, `size small|normal|large`.
@@ -51,7 +54,7 @@ end
 
 ```
 blob NAME ["label"] [{elements}] [in PARENT] [shaded] [color=…]
-     [shape=round|tall|wide|bean] [size=w,h] [angle=θ] [at …]
+     [shape=round|tall|wide|bean|circle] [size=w,h] [angle=θ] [at …]
      [label=above|below|left|right|inside]
 ```
 
