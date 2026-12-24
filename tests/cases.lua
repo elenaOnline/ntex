@@ -482,8 +482,9 @@ local function figures(T)
     local dir = ...
     local function at(line, col)
       local buf = vim.api.nvim_create_buf(false, true)
+      vim.api.nvim_buf_set_name(buf, dir .. "/detect.tex")
       vim.api.nvim_buf_set_lines(buf, 0, -1, false, { line })
-      local r = f.figure_at_cursor(buf, 1, col or 0, dir)
+      local r = f.figure_at_cursor(buf, 1, col or 0)
       vim.api.nvim_buf_delete(buf, { force = true })
       return r or "nil"
     end
@@ -651,6 +652,33 @@ local function figures(T)
   T.lua([[vim.cmd("Figure dihedral")]])
   T.sync()
   T.check("     :Figure dihedral → figures/dihedral.fig and the block", "Text.\n\\begin{center}\n  \\includegraphics{figures/dihedral}\n\\end{center}")
+
+  -- a chapter in its own folder: its figures are the paper's, where TeX looks ---
+  T.lua([[
+    local root = ...
+    vim.fn.mkdir(root .. "/doc7/figures", "p")
+    vim.fn.mkdir(root .. "/doc7/chapters/figures", "p")
+    vim.fn.writefile({ "\\documentclass{article}", "\\begin{document}", "\\input{chapters/one}", "\\end{document}" }, root .. "/doc7/main.tex")
+    vim.fn.writefile({ "A -> B" }, root .. "/doc7/figures/fig-2.fig")
+    vim.fn.writefile({ "A -> B" }, root .. "/doc7/chapters/figures/old.fig")
+    vim.ui.input = function(opts, cb) _G.__asked = opts; cb(opts.default) end
+  ]], root)
+  edit("doc7/chapters/one.tex", { "%! TeX root = ../main.tex", "Text.", "\\includegraphics{figures/old}", "\\includegraphics{figures/fig-2}" }, 2, 0)
+  local chapter = T.lua([[
+    local f = require("config.figures")
+    vim.wait(2000, function() return f.paper_dir(0):match("doc7$") ~= nil end, 20)
+    vim.cmd("silent write")
+    return { dir = f.paper_dir(0), old = f.figure_at_cursor(0, 3, 0), two = f.figure_at_cursor(0, 4, 0), watched = vim.tbl_keys(f.watches) }
+  ]])
+  normal_keys(" g")
+  local D7 = root .. "/doc7"
+  T.ok("tex  a chapter in its own folder: Space g makes figures/fig-3 in the paper's folder",
+    chapter.dir == D7 and T.lua([[return vim.fn.filereadable(...) == 1]], D7 .. "/figures/fig-3.fig")
+      and not T.lua([[return vim.fn.filereadable(...) == 1]], D7 .. "/chapters/figures/fig-3.fig") and last()[3] == D7 .. "/figures/fig-3.fig",
+    vim.inspect({ chapter, last() }))
+  T.ok("     …a figure's line opens the paper's, or the one that is only beside the chapter",
+    chapter.two == D7 .. "/figures/fig-2.fig" and chapter.old == D7 .. "/chapters/figures/old.fig", vim.inspect(chapter))
+  T.ok("     …and both folders are watched", vim.tbl_contains(chapter.watched, D7 .. "/figures") and vim.tbl_contains(chapter.watched, D7 .. "/chapters/figures"), vim.inspect(chapter.watched))
 
   -- unsaved buffer: one line, nothing made --------------------------------------
   T.lua([[vim.cmd("silent! %bwipeout!"); vim.cmd("enew"); vim.bo.filetype = "tex"; _G.__fig_msgs = {}]])

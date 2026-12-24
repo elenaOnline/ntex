@@ -1,6 +1,7 @@
 -- Ntex Figures in ntex (studio/figures/FIGURES.md, "In ntex"): diagrams as
 -- small text files, figures/NAME.fig next to the .tex, built by `ntex-fig`
 -- into figures/NAME.pdf, which the .tex includes.
+-- In a chapter kept in its own folder, figures/ is the paper's: next to its main file.
 --
 --   Space g   (.tex / .md) on a line with \includegraphics{…figures/NAME…}
 --             (NAME may be sub/deep: figures/sub/deep.fig): open that
@@ -155,12 +156,44 @@ function M.fig_from_arg(arg, dir)
   return vim.fs.joinpath(folder, name .. ".fig")
 end
 
+--- the folder whose figures/ this buffer means: where its paper's main file is,
+--- because that's where TeX looks. A chapter in its own folder (chapters/one.tex)
+--- includes the paper's figures/, not one beside itself. VimTeX knows the main
+--- file; without it, the file's own folder.
+function M.paper_dir(buf)
+  local path = vim.api.nvim_buf_get_name(buf)
+  local own = vim.fs.dirname(path)
+  if not path:match("%.tex$") then
+    return own
+  end
+  local ok, main = pcall(vim.api.nvim_buf_call, buf, function()
+    return vim.fn.eval("b:vimtex.tex")
+  end)
+  if not ok or type(main) ~= "string" or not main:match("%.tex$") or not exists(main) then
+    return own
+  end
+  return vim.fs.dirname(vim.fs.normalize(main))
+end
+
+--- the .fig that figures/NAME means in this buffer: the paper's, unless only
+--- one beside the chapter is there
+function M.fig_for(buf, arg)
+  local fig = M.fig_from_arg(arg, M.paper_dir(buf))
+  if fig and not exists(fig) then
+    local beside = M.fig_from_arg(arg, vim.fs.dirname(vim.api.nvim_buf_get_name(buf)))
+    if beside and exists(beside) then
+      return beside
+    end
+  end
+  return fig
+end
+
 --- the figure the cursor's line includes (the one under the cursor if several)
-function M.figure_at_cursor(buf, row, col, dir)
+function M.figure_at_cursor(buf, row, col)
   local line = vim.api.nvim_buf_get_lines(buf, row - 1, row, false)[1] or ""
   local found
   for _, g in ipairs(M.graphics_on_line(line)) do
-    local fig = M.fig_from_arg(g.arg, dir)
+    local fig = M.fig_for(buf, g.arg)
     if fig then
       if col + 1 >= g.s and col + 1 <= g.e then
         return fig
@@ -567,15 +600,14 @@ function M.insert_block(buf, row, name)
   return at
 end
 
---- create figures/NAME.fig next to the buffer, insert the block, open it
+--- create figures/NAME.fig in the paper's folder, insert the block, open it
 function M.create(buf, name, row)
-  local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(buf))
   local clean = M.sanitize(name)
   if clean == "" then
     say("Ntex Figures: a figure name needs letters or digits (a-z 0-9 - _)", vim.log.levels.WARN)
     return nil
   end
-  local fig = vim.fs.joinpath(dir, "figures", clean .. ".fig")
+  local fig = M.fig_for(buf, "figures/" .. clean)
   if not M.ensure_file(fig) then
     return nil
   end
@@ -608,17 +640,16 @@ function M.space_g(name)
     say("Ntex Figures: save this file first; its figures go in a figures/ folder next to it", vim.log.levels.WARN)
     return
   end
-  local dir = vim.fs.dirname(path)
   local cur = vim.api.nvim_win_get_cursor(0)
   if name and name ~= "" then
     return M.create(buf, name, cur[1])
   end
-  local fig = M.figure_at_cursor(buf, cur[1], cur[2], dir)
+  local fig = M.figure_at_cursor(buf, cur[1], cur[2])
   if fig then
     M.watch_buffer(buf)
     return M.open_figure(fig)
   end
-  local default = M.next_name(vim.fs.joinpath(dir, "figures"))
+  local default = M.next_name(vim.fs.joinpath(M.paper_dir(buf), "figures"))
   vim.ui.input({ prompt = "New figure (figures/NAME.fig): ", default = default }, function(input)
     if input == nil then
       return
@@ -636,18 +667,16 @@ end
 -- ---------------------------------------------------------------------------
 -- the live PDF follows figures: watch figures/ next to open .tex files
 
---- the figures folders a buffer refers to (its own figures/ when it mentions one)
+--- the figures folders a buffer refers to (its paper's figures/ when it mentions one)
 function M.figure_dirs(buf)
-  local path = vim.api.nvim_buf_get_name(buf)
-  if path == "" then
+  if vim.api.nvim_buf_get_name(buf) == "" then
     return {}
   end
-  local dir = vim.fs.dirname(path)
   local dirs, seen = {}, {}
   for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
     if line:find("figures/", 1, true) then
       for _, g in ipairs(M.graphics_on_line(line)) do
-        local fig = M.fig_from_arg(g.arg, dir)
+        local fig = M.fig_for(buf, g.arg)
         if fig then
           local d = vim.fs.dirname(fig)
           if not seen[d] then
@@ -656,10 +685,10 @@ function M.figure_dirs(buf)
           end
         end
       end
-      local own = vim.fs.joinpath(dir, "figures")
-      if not seen[own] then
-        seen[own] = true
-        dirs[#dirs + 1] = own
+      local paper = vim.fs.joinpath(M.paper_dir(buf), "figures")
+      if not seen[paper] then
+        seen[paper] = true
+        dirs[#dirs + 1] = paper
       end
     end
   end
@@ -668,11 +697,10 @@ end
 
 --- does the buffer include figures/NAME (from `folder`)?
 local function mentions(buf, folder, name)
-  local dir = vim.fs.dirname(vim.api.nvim_buf_get_name(buf))
   for _, line in ipairs(vim.api.nvim_buf_get_lines(buf, 0, -1, false)) do
     if line:find(name, 1, true) then
       for _, g in ipairs(M.graphics_on_line(line)) do
-        local fig = M.fig_from_arg(g.arg, dir)
+        local fig = M.fig_for(buf, g.arg)
         if fig and fig == vim.fs.joinpath(folder, name .. ".fig") then
           return true
         end
@@ -867,6 +895,15 @@ function M.setup()
   vim.api.nvim_create_autocmd({ "BufReadPost", "BufWritePost" }, {
     group = grp,
     pattern = "*.tex",
+    callback = function(ev)
+      M.watch_buffer(ev.buf)
+    end,
+  })
+  -- the paper's main file is known once VimTeX has looked: a chapter's figures
+  -- may be in another folder than the one watched as it was read
+  vim.api.nvim_create_autocmd("User", {
+    group = grp,
+    pattern = "VimtexEventInitPost",
     callback = function(ev)
       M.watch_buffer(ev.buf)
     end,
