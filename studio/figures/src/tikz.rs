@@ -199,18 +199,32 @@ fn named_nodes(scene: &Scene) -> Named {
     Named { names, boxes, bare }
 }
 
-fn attach(named: &Named, q: Pt, plain: bool) -> Option<String> {
+/// The node an end is cut at: only one the arrow names, never a word that merely stands near the line.
+fn attach(named: &Named, on: &[String], q: Pt, plain: bool) -> Option<String> {
     let e = 0.03;
     named
         .boxes
         .iter()
-        .filter(|(n, _, r)| !(plain && named.bare.contains(n)) && q.x >= r.min.x - e && q.x <= r.max.x + e && q.y >= r.min.y - e && q.y <= r.max.y + e)
+        .filter(|(n, _, r)| on.contains(n) && !(plain && named.bare.contains(n)) && q.x >= r.min.x - e && q.x <= r.max.x + e && q.y >= r.min.y - e && q.y <= r.max.y + e)
         .min_by(|a, b| {
             let da = (a.1.x - q.x).powi(2) + (a.1.y - q.y).powi(2);
             let db = (b.1.x - q.x).powi(2) + (b.1.y - q.y).powi(2);
             da.partial_cmp(&db).unwrap()
         })
         .map(|x| format!("({})", x.0))
+}
+
+/// The TikZ nodes an arrow's end is on: the one called `name`, and if that prints nothing, whatever is written on the very same spot.
+fn called(named: &Named, name: &str) -> Vec<String> {
+    let hit = |o: &ObjRef| match o {
+        ObjRef::Node(n) => n == name,
+        ObjRef::CayleyVertex(c, w) => name.strip_prefix(c.as_str()).and_then(|r| r.strip_prefix('.')) == Some(w.as_str()),
+        _ => false,
+    };
+    let mut on: Vec<String> = named.names.iter().filter(|(o, _)| hit(o)).map(|(_, n)| n.clone()).collect();
+    let spots: Vec<Pt> = named.boxes.iter().filter(|b| on.contains(&b.0) && named.bare.contains(&b.0)).map(|b| b.1).collect();
+    on.extend(named.boxes.iter().filter(|b| spots.contains(&b.1) && !named.bare.contains(&b.0)).map(|b| b.0.clone()));
+    on
 }
 
 /// `(n3)` → ("n3", its centre), for a reference that names a node.
@@ -327,12 +341,23 @@ pub fn picture(fig: &Figure, scene: &Scene) -> String {
                 if plain && s.line == Line::Solid {
                     opts.push_str(", line cap=round"); // two sides meet in a corner
                 }
-                let start_ref = if matches!(obj, ObjRef::Arrow(_) | ObjRef::CayleyEdge(..)) { attach(&named, *start, plain).unwrap_or_else(|| pt(*start)) } else { pt(*start) };
+                let (from, to) = match obj {
+                    ObjRef::Arrow(i) => match fig.items.get(*i) {
+                        Some(Item::Arrow(a)) => (called(&named, &a.from), called(&named, &a.to)),
+                        _ => (vec![], vec![]),
+                    },
+                    ObjRef::CayleyEdge(c, _) => {
+                        let own: Vec<String> = named.names.iter().filter(|(o, _)| matches!(o, ObjRef::CayleyVertex(d, _) if d == c)).map(|(_, n)| n.clone()).collect();
+                        (own.clone(), own)
+                    }
+                    _ => (vec![], vec![]),
+                };
+                let start_ref = attach(&named, &from, *start, plain).unwrap_or_else(|| pt(*start));
                 let end = match segs.last() {
                     Some(Seg::Line(e)) | Some(Seg::Cubic(_, _, e)) => *e,
                     None => *start,
                 };
-                let end_ref = if matches!(obj, ObjRef::Arrow(_) | ObjRef::CayleyEdge(..)) { attach(&named, end, plain) } else { None };
+                let end_ref = attach(&named, &to, end, plain);
                 // (FIG-POLISH) a straight arrow drawn beside another one
                 // between the same nodes: tikz-cd's way, a canvas shift
                 if let (Some(sr), Some(er), [Seg::Line(_)]) = (&start_ref_name(&named, &start_ref), &start_ref_name(&named, &end_ref.clone().unwrap_or_default()), segs.as_slice()) {
