@@ -156,3 +156,22 @@ fn two_dashes_are_a_line_too() {
 fn a_bullet_is_a_bullet_on_the_canvas() {
     assert_eq!(ntex_figures::unicode::preview(r"\bullet"), "•");
 }
+
+#[test]
+fn a_line_ends_where_it_is_drawn_whatever_word_stands_near() {
+    let lines = |src: &str| -> String {
+        let f = fig(src);
+        tikz::picture(&f, &layout::layout(&f)).lines().filter(|l| l.contains("commutative diagrams/.cd")).map(|l| l.to_string() + "\n").collect()
+    };
+    // a bond with a δ+ just under it, and an arrow whose end is on a set's rim with a name beside it
+    for (line, word) in [
+        ("P \"\" at (0.391,0.838)\nQ \"\" at (0.781,0.613)\nP -5-> Q plain", "W \"\\text{$\\delta^+$}\" at (0.406,0.458)"),
+        ("G \"\" at (0,0)\nH \"\" at (2,0)\nG -> H", "W \"\\text{enzyme}\" at (1.6,0.2)"),
+        ("cayley C_4 name=C at (0,0)", "W \"\\text{enzyme}\" at (0.6,0.6)"),
+    ] {
+        assert_eq!(lines(&format!("{line}\n{word}\n")), lines(line), "{word} took an end");
+    }
+    // the node it names still stops it, a nearer stranger or not, and so do words on the spot of a name that prints nothing
+    assert!(lines("A at (0,0)\nB at (3,0)\nW \"w\" at (2.6,0.1)\nA -> B").contains("(n1) -- (n2)"));
+    assert!(lines("A at (0,0)\nB \"\" at (3,0)\nBc \"\\text{enzyme}\" at (3,0)\nA -> B plain").contains("(n1) -- (n3)"));
+}
